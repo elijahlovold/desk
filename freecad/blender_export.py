@@ -13,7 +13,8 @@ I = 0.0254
 PROJ = "/home/elovold/projs/resin-table"
 WOOD = {"Frame 1": "frame1", "Frame 2": "frame2", "Leg 1": "leg1", "Leg 2": "leg2", "Corner Post": "corner"}
 HW = {"HW Bolts": "bolt", "HW Hangers": "hanger", "HW Nuts Washers Inserts": "nut"}
-TOPS = {"Table 1 A", "Table 1 B", "Table 1 C", "Table 2 A", "Table 2 B"}
+TOPS = {"Table 1 A", "Table 1 B", "Table 1 C", "Table 2 A", "Table 2 B", "Accessory Desk"}
+ACC = "Accessory Desk Mount"         # bolt-on desk on Leg 2: wood parts + its own bolts / tee-nuts
 
 
 def r(v, n=4):
@@ -90,7 +91,12 @@ def export():
         if o.type != "MESH": continue
         col = o.users_collection[0].name
         if o.name in TOPS:
-            out["parts"].append(wood_part(o, "top1" if o.name.startswith("Table 1") else "top2"))
+            top = "top3" if o.name == "Accessory Desk" else "top1" if o.name.startswith("Table 1") else "top2"
+            out["parts"].append(wood_part(o, top))
+        elif col == ACC:
+            if o.name.startswith("Bolt"): out["hardware"].append(hw_part(o, "bolt"))
+            elif o.name.startswith(("Tee-nut", "Washer", "Nut")): out["hardware"].append(hw_part(o, "nut"))
+            else: out["parts"].append(wood_part(o, "accdesk"))
         elif col in WOOD:
             out["parts"].append(wood_part(o, WOOD[col]))
         elif col in HW:

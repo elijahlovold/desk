@@ -1,4 +1,4 @@
-# Resin-table work bench
+# Work bench
 
 ![FEM envelope: worst utilization over all load cases](docs/fem-screenshot.png)
 
@@ -24,7 +24,7 @@ Self-weight is included in every case.
 **Allowables:** plywood 1200 psi along the grain / 600 across; 2x4 1312 psi; ×1.6 for short-duration loads. These
 already sit about 2× below the breaking strength.
 
-## Worst members (FEM, 19 cases)
+## Worst members (FEM, 23 cases)
 
 | Member | Governing case | Utilization |
 |---|---|---|
@@ -41,8 +41,12 @@ Largest sag is **0.16"**: the front edge under 250 lb.
 Everything passes. The model holds each plywood panel only on the centreline of the framing under it, which is
 conservative; real stresses are up to about 30% lower.
 
-**Accessory desk mount:** two bolt-on brackets on Leg 2, worst check 79% (top outer bolt). The outer post alone
-fails. See `docs/calc/results_accessory_desk.md`.
+**Accessory desk mount:** two bolt-on 2x4 brackets on Leg 2 (upright, arm and 45° brace; 2 × 3/8" bolts each),
+carrying a 1/2" ply top with a 1x2 front apron. Design loads are 50 lb spread for typing and 100 lb leaning on the front
+edge (short duration).
+- **FEM:** apron 52%, plywood 29%, typing sag 0.063".
+- **Hand calc** (`docs/calc/results_accessory_desk.md`): the top outer bolt pulling out governs at 81%.
+- The outer post alone fails.
 
 ## Where things are
 
@@ -50,8 +54,8 @@ fails. See `docs/calc/results_accessory_desk.md`.
 |---|---|
 | `wood-work-bench.blend` | Blender prototype (source of truth for geometry) |
 | `Table.FCStd` | FreeCAD parametric model, FEM results, drawings |
-| `docs/drawings/resin-table-drawings.pdf` | Shop drawings + cut list (7 sheets) |
-| `freecad/` | Blender → FreeCAD → FEM → drawings pipeline ([README](freecad/README.md)) |
+| `docs/drawings/work-bench-drawings.pdf` | Shop drawings + cut list (8 sheets) |
+| `freecad/` | Blender → FreeCAD → FEM → drawings pipeline; run it yourself with the FreeCAD macro ([README](freecad/README.md)) |
 | `freecad/fem/results/summary.md` | Per-case FEM results |
 | `docs/design-notes.md` | Design, cut list, hardware |
 | `docs/structural-analysis.md` | Structural write-up (§15: FEM) |

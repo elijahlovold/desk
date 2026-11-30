@@ -21,6 +21,7 @@ V = App.Vector
 IN = 25.4
 GROUPS = {"frame1": "Frame 1", "frame2": "Frame 2", "leg1": "Leg 1", "leg2": "Leg 2", "corner": "Corner Assembly",
           "top1": "Top L1 (sheet 1)", "top2": "Top L2 (sheet 2)",
+          "accdesk": "Accessory Desk Mount", "top3": "Accessory Desk Mount",
           "bolt": "Hardware", "hanger": "Hardware", "nut": "Hardware"}
 
 
@@ -34,7 +35,9 @@ def get_doc():
 def stock(p):
     dims = sorted(round(b - a, 3) for a, b in zip(p["bbmin"], p["bbmax"]))
     if p["group"].startswith("top"):
-        return ("Plywood 23/32 sheet 1" if p["group"] == "top1" else "Plywood 23/32 sheet 2"), dims[2], dims[1]
+        name = {"top1": "Plywood 23/32 sheet 1", "top2": "Plywood 23/32 sheet 2", "top3": "Plywood 1/2 (acc. desk)"}[p["group"]]
+        return name, dims[2], dims[1]
+    if p["kind"] == "box" and dims[:2] == [0.75, 1.5]: return "1x2", dims[2], None
     if p["kind"] == "box" and dims[:2] == [1.5, 3.5]: return "2x4", dims[2], None
     if p["kind"] == "box" and dims[:2] == [3.5, 3.5]: return "4x4", dims[2], None
     return "2x4 (shaped)", dims[2], None

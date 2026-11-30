@@ -19,7 +19,7 @@
 | `cut_sheets.py` | Cutting diagrams for both sheets → `../../renders/cut_sheets.png`. Run: `uv run cut_sheets.py` |
 | `connections.py` | NDS bolt capacities, corner post / cleat checks, lateral twist stiffness, knee brace forces. Run: `python3 connections.py` (no dependencies) |
 | `results_connections.md` | Output of the above |
-| `accessory_desk.py` | Accessory desk mount on Leg 2: outer post alone vs two T-brackets (3D frame, bolt springs, contact). Run: `uv run accessory_desk.py > results_accessory_desk.md` |
+| `accessory_desk.py` | Accessory desk mount on Leg 2: outer post alone vs two brackets, with/without plates and gussets (3D frame, bolt springs, contact); 1/2" ply desk top grillage. Run: `uv run accessory_desk.py > results_accessory_desk.md` |
 | `results_accessory_desk.md` | Output of the above |
 
 Coordinates match the Blender model (inches; level 1 top at z = 0). Write-up: `../structural-analysis.md`.

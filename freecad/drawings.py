@@ -100,7 +100,7 @@ class Page:
         t = d.addObject("TechDraw::DrawSVGTemplate", "Template"); t.Template = TPL
         self.page.Template = t
         et = {k: "" for k in t.EditableTexts}
-        et.update(DrawingTitle1="Resin-table work bench", DrawingTitle2=title, drawing_number=name.split()[0],
+        et.update(DrawingTitle1="Work bench", DrawingTitle2=title, drawing_number=name.split()[0],
                   scale="as noted", Sheet=name.split()[0], DrawnBy="FreeCAD script")
         t.EditableTexts = et
 
@@ -256,13 +256,13 @@ def pack(items, area=AREA, gap=10):
 # --------------------------------------------------------------------------------------------------- pages
 def page_assembly(d):
     P = Page(d, "01 Assembly", "Assembly - all wooden parts")
-    src = parts(d); s = 1 / 20
+    src = parts(d); s = 1 / 24
     views = {}
-    for key, dr, xd, pos, cap in (("front", V(0, -1, 0), V(1, 0, 0), (100, 105), "Front"),
-                                  ("top", V(0, 0, 1), V(1, 0, 0), (100, 212), "Top"),
-                                  ("right", V(1, 0, 0), V(0, 1, 0), (230, 105), "Right"),
-                                  ("iso", V(1, -1, 1).normalize(), V(1, 1, 0).normalize(), (340, 190), "Isometric")):
-        views[key] = P.view(src, dr, xd, s, pos[0], pos[1], cap + " 1:20")
+    for key, dr, xd, pos, cap in (("front", V(0, -1, 0), V(1, 0, 0), (100, 100), "Front"),
+                                  ("top", V(0, 0, 1), V(1, 0, 0), (100, 200), "Top"),
+                                  ("right", V(1, 0, 0), V(0, 1, 0), (225, 100), "Right"),
+                                  ("iso", V(1, -1, 1).normalize(), V(1, 1, 0).normalize(), (335, 185), "Isometric")):
+        views[key] = P.view(src, dr, xd, s, pos[0], pos[1], cap + " 1:24")
     bb = [bbin(o) for o in src]
     x0, x1, y0, y1, z0, z1 = (min(b[0] for b in bb), max(b[3] for b in bb), min(b[1] for b in bb), max(b[4] for b in bb),
                               min(b[2] for b in bb), max(b[5] for b in bb))
@@ -271,7 +271,7 @@ def page_assembly(d):
     P.chain(f, "DistanceY", "left", only=[V(x0 * IN, y0 * IN, z * IN) for z in (z0, 0.75, z1)])
     P.chain(views["top"], "DistanceY", "left", only=[V(x0 * IN, y * IN, z1 * IN) for y in (y0, y1)])
     P.chain(views["right"], "DistanceX", "above", only=[V(x1 * IN, y * IN, z1 * IN) for y in (y0, y1)])
-    P.text(["Third-angle projection, scale 1:20.",
+    P.text(["Third-angle projection, scale 1:24.",
             "Level-1 top 27 3/4\", level-2 top 59\" above the floor.",
             "Hardware (hangers, bolts) is not drawn: see the",
             "hardware list in docs/design-notes.md."], 280, 100)
@@ -381,7 +381,7 @@ def page_shaped(d):
 
 
 def page_plywood(d):
-    P = Page(d, "06 Plywood", "Plywood top panels (23/32\")")
+    P = Page(d, "06 Plywood", "Plywood panels (tops 23/32\", desk 1/2\")")
     tops = sorted(parts(d, lambda o: o.Level.startswith("top")), key=lambda o: o.Label)
     parts_sheet(P, tops, 1 / 20, (22, 20, 250, 252), lambda o: f"{o.Label} 1:20")
     img = os.path.join(PROJ, "renders", "cut_sheets.png")
@@ -424,13 +424,43 @@ def page_cutlist(d):
     return P, len(boards)
 
 
+def page_accdesk(d):
+    P = Page(d, "08 Accessory desk", "Accessory desk mount (bolt-on, Leg 2)")
+    src = parts(d, lambda o: o.Level in ("accdesk", "top3"))
+    if not src: return P
+    s = 1 / 8
+    for dr, xd, x, cap in ((V(1, 0, 0), V(0, 1, 0), 95, "Side, from the right"), (V(0, -1, 0), V(1, 0, 0), 230, "Front")):
+        w, h = extent(src, dr, xd)
+        v = P.view(src, dr, xd, s, x, 250 - 22 - h * s / 2, cap + ", 1:8")
+        pts = [V(b.XMin, b.YMin, z) for o in src for b in [o.Shape.BoundBox] for z in (b.ZMin, b.ZMax)] + \
+              [V(b.XMax, b.YMax, z) for o in src for b in [o.Shape.BoundBox] for z in (b.ZMin, b.ZMax)]
+        P.chain(v, "DistanceY", "left", only=pts, min_gap=0.5)
+        P.chain(v, "DistanceX", "above", min_gap=0.5)
+    rows = [["Part", "Stock", "Cut length", "Qty"]]
+    seen = {}
+    for o in sorted(src, key=lambda o: o.Label):
+        key = (o.Label.replace("Outer ", "").replace("Inner ", ""), o.Stock, frac(o.CutLength.Value / IN))
+        seen[key] = seen.get(key, 0) + 1
+    for (n, st, L), q in seen.items(): rows.append([n, st, L, str(q)])
+    tw, th = P.table("accdesk", rows, [50, 34, 20, 10], 290, 252, size=2.5, rowh=4.0)
+    P.text(["Both brackets bolt to the Leg 2 posts' front faces with 2 x 3/8\"-16 x 5\" bolts each:",
+            "heads inside the bench, tee-nuts in the uprights. Nothing is glued to the leg.",
+            "Outer bolts at 30 1/2\" and 40\" above the floor; inner bolts at 4\" and 18\".",
+            "Arms on the uprights: glued end half-lap. Braces butt-cut, screwed.",
+            "1x2 apron glued and screwed under the front edge; arm ends screw into it.",
+            "Top: 1/2\" ply, screwed down to both arms (ties the brackets sideways).",
+            "Remove the desk before taking Leg 2 off. Checks: docs/calc/results_accessory_desk.md."], 290, 252 - th - 6)
+    return P
+
+
 def build():
     d = doc()
     out = {}
     builders = [("01", page_assembly),
                 ("02", lambda d: plan_page(d, "02 Frame 1 plan", "Frame 1 (level 1)", ("frame1", "corner"), 0.0)),
                 ("03", lambda d: plan_page(d, "03 Frame 2 plan", "Frame 2 (level 2)", ("frame2",), 31.25)),
-                ("04", page_legs), ("05", page_shaped), ("06", page_plywood), ("07", page_cutlist)]
+                ("04", page_legs), ("05", page_shaped), ("06", page_plywood), ("07", page_cutlist),
+                ("08", page_accdesk)]
     for key, fn in builders:
         try:
             r = fn(d)
@@ -443,7 +473,7 @@ def build():
     d.save()
     import subprocess, glob
     pages = sorted(glob.glob(os.path.join(PDF_DIR, "pages", "*.pdf")))
-    merged = os.path.join(PDF_DIR, "resin-table-drawings.pdf")
+    merged = os.path.join(PDF_DIR, "work-bench-drawings.pdf")
     subprocess.run(["pdfunite", *pages, merged], check=True)
     for f in glob.glob(os.path.join(PDF_DIR, "*.pdf")):
         if f != merged: os.remove(f)

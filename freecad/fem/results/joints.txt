@@ -1,4 +1,9 @@
 collinear Corner Truss X Horizontal  ->  Frame 1 Back Rail Sister
+pin       Acc Mount Inner Arm  ->  Acc Mount Desk Apron
+pin       Acc Mount Inner Upright  ->  Acc Mount Inner Arm
+pin       Acc Mount Outer Arm  ->  Acc Mount Desk Apron
+pin       Acc Mount Outer Arm  ->  Leg 2 Outer Post
+pin       Acc Mount Outer Upright  ->  Acc Mount Outer Arm
 pin       Corner Cleat L1 Back  ->  Corner Cleat L1 Outer
 pin       Corner Truss X Horizontal  ->  Corner Post
 pin       Corner Truss Y Horizontal  ->  Corner Post
@@ -19,6 +24,10 @@ pin       Leg 2 Lower Stretcher  ->  Leg 2 Outer Post
 pin       Leg 2 Shelf Stretcher  ->  Leg 2 Outer Post
 pin       Leg 2 Upper Stretcher  ->  Leg 2 Inner Post
 pin       Leg 2 Upper Stretcher  ->  Leg 2 Outer Post
+rigid     Acc Mount Inner Arm  ->  Acc Mount Inner Brace
+rigid     Acc Mount Inner Brace  ->  Acc Mount Inner Upright
+rigid     Acc Mount Outer Arm  ->  Acc Mount Outer Brace
+rigid     Acc Mount Outer Brace  ->  Acc Mount Outer Upright
 rigid     Corner Cleat L1 Back  ->  Corner Post
 rigid     Corner Cleat L1 Back  ->  Corner Truss X Brace
 rigid     Corner Cleat L1 Back  ->  Frame 1 Back Rail
@@ -65,5 +74,7 @@ rigid     Leg 2 Cleat L1  ->  Leg 2 Inner Post
 rigid     Leg 2 Cleat L1  ->  Leg 2 Outer Post
 rigid     Leg 2 Cleat L2  ->  Leg 2 Outer Post
 rigid     Leg 2 Cleat L2  ->  Leg 2 Shelf Brace
+rigid     Leg 2 Inner Post  ->  Acc Mount Inner Upright
+rigid     Leg 2 Outer Post  ->  Acc Mount Outer Upright
 rigid     Leg 2 Outer Post  ->  Leg 2 Shelf Brace
 rigid     Leg 2 Shelf Brace  ->  Leg 2 Shelf Stretcher

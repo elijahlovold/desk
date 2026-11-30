@@ -2,7 +2,7 @@
 
 Model: `wood-work-bench.blend` (Blender displays inches; scene unit scale 1, stored in meters).
 History: the project is a git repo; earlier revisions are in the git history (no more `.blend` backup copies).
-Structural justification: `structural-analysis.md`. Current revision: **rev 4g** (2026-11-29). FreeCAD model, FEM and drawings: `../freecad/README.md`, `drawings/resin-table-drawings.pdf`.
+Structural justification: `structural-analysis.md`. Current revision: **rev 4g** (2026-11-29). FreeCAD model, FEM and drawings: `../freecad/README.md`, `drawings/work-bench-drawings.pdf`.
 The rev-4 animation (`renders/corner_removal_rev4-split-post_OBSOLETE.mp4`) shows the split post and no longer matches;
 its keyframes were removed. The two cameras and the floor are kept in the Animation collection for a redo.
 

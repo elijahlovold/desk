@@ -248,7 +248,7 @@ single 2x4 was the most-stressed member in the frame:
 | Case | Inner Y alone | **+ full-length sister (chosen)** |
 |---|---|---|
 | 250 lb at mid-span (y −15) | 1,082 psi (82% of 1,312), 0.14" | **553 psi, 0.11"** |
-| 10 psf (resin slab + stuff) + 250 lb at y −20 | 1,216 psi (93%), 0.18" | **625 psi, 0.15"** |
+| 10 psf (slab + stuff) + 250 lb at y −20 | 1,216 psi (93%), 0.18" | **625 psi, 0.15"** |
 | 400 lb kneeling on the desk at y −20 | **1,558 psi (119%, over)**, 0.20" | **801 psi, 0.14"** |
 | 30 psf + 250 lb | 1,677 psi (128%, over) | 862 psi |
 
@@ -364,7 +364,7 @@ locating, not as a load path. The bolts' clamp is several hundred lb per bolt an
 
 - **Top stiffness.** Rev 3 is checked for 3/4" plywood (§7). A thicker slab top would allow the center rails
   to come out again (rev 2, §2).
-- **Live load.** 30 psf total is generous for a desk. A thick resin slab weighs about 8–12 psf, which eats into it.
+- **Live load.** 30 psf total is generous for a desk. A thick slab or heavy desktop weighs about 8–12 psf, which eats into it.
   At 40 psf total, scale the uniform-load results by about 1.3: still under allowable.
 - **Front rail point load.** At 92% of allowable it's the tightest member. Choose straight, knot-free stock for
   both front rails, with no large knots on the bottom edge.

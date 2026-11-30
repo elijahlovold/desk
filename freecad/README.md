@@ -4,6 +4,22 @@ Blender stays the sketchpad: try ideas in `wood-work-bench.blend`. When a design
 pipeline to update the FreeCAD model (`Table.FCStd`), run the FEM, and regenerate the drawings. Run it only when
 asked; it is not automatic.
 
+## Running it yourself
+
+1. **Blender:** open the **Scripting** tab, then **Open** `freecad/blender_export.py`, then press **Run Script** (▶). This writes
+   `freecad/model.json`. Skip it if nothing changed in Blender.
+2. **FreeCAD:** with `Table.FCStd` open, go to **Macro → Macros…**, select `work_bench_pipeline.FCMacro` and click
+   **Execute**. It rebuilds the model, runs the FEM (FreeCAD freezes for about a minute while CalculiX solves),
+   loads the results and regenerates the drawings. Progress goes to **View → Panels → Report view**.
+3. **Read the results:** `freecad/fem/results/summary.md` (a table per load case) and
+   `docs/drawings/work-bench-drawings.pdf`, or look at the "FEM results" group in FreeCAD (see below).
+
+To change or add a load case, edit the `CASES` list near the top of `freecad/fem_run.py`. Then re-run step 2, or
+from a terminal: `cd freecad && uv run fem_run.py` followed by `fem_load.py` in FreeCAD.
+
+The macro just runs `freecad/run_all.py`, and it lives in FreeCAD's macro folder
+(`~/.local/share/FreeCAD/v1-1/Macro/`). Individual steps:
+
 | Step | Where | Command | Output |
 |---|---|---|---|
 | 1. Export | Blender | `exec(open("/home/elovold/projs/resin-table/freecad/blender_export.py").read())` | `freecad/model.json` |
@@ -53,6 +69,6 @@ Results are in the "FEM results" group in the tree.
 
 ## Drawings (`drawings.py`)
 
-There are 7 pages on ANSI B: assembly, Frame 1 plan, Frame 2 plan, legs, shaped parts, plywood panels and the cut list with board nesting. They are exported as one PDF, `docs/drawings/resin-table-drawings.pdf`.
+There are 8 pages on ANSI B: assembly, Frame 1 plan, Frame 2 plan, legs, shaped parts, plywood panels, the cut list with board nesting, and the accessory desk mount. They are exported as one PDF, `docs/drawings/work-bench-drawings.pdf`.
 
 Dimension text is written as fractions when the page is generated. Re-run the script after any change.
