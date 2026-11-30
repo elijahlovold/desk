@@ -37,7 +37,8 @@ VARIANTS = [
     ("re-cut, joists unchanged (-27, -8): seams unsupported", RECUT, (-27.0, -8.0)),
     ("re-cut, joists moved to the seams (-30, -15)", RECUT, (S2, -15.0)),
     ("re-cut, joists at the seams + keep the old joist at y = -8", RECUT, (S2, -15.0, -8.0)),
-    ("re-cut, joists at the seams + 3rd joist y = -4.5", RECUT, (S2, -15.0, -4.5)),
+    ("re-cut, joists at the seams + 3rd joist y = -4.5 (rev 4e)", RECUT, (S2, -15.0, -4.5)),
+    ("rev 4f: rev 4e without the seam ledger", RECUT, (S2, -15.0, -4.5), False),
 ]
 
 
@@ -45,10 +46,11 @@ KNEEL = [("400 lb kneeling in the wing-B field (35,-20)", 0, [((35, -20), 400, 1
 BEAR = (28.5, 33.0)    # seam ledger + inner Y + sister: 4.5" of solid bearing under x = 28.5..33
 
 
-def run(panels, joists):
+def run(panels, joists, ledger=True):
     """Worst sag and plywood stress per case. The model puts ledger + inner Y + sister on ONE line at x = 30, a knife
     edge; plywood x-strips lying on that 4.5" bearing are skipped, so stresses are read at the bearing faces."""
-    m = P.build(1, L1(joists), ledger=True, innerY_sister=True, sister_end=42.75, panels_override=panels)
+    m = P.build(1, L1(joists), ledger=ledger, innerY_sister=True, sister_end=42.75, panels_override=panels)
+    bear = BEAR if ledger else (30.0, 33.0)    # without the ledger the bearing is inner Y + sister only
     out = []
     for cn, q, pt in P.CASES[1] + EXTRA + KNEEL:
         u = m.solve(P.loads(m, q, pt)); w = -u[0::3]
@@ -57,7 +59,7 @@ def run(panels, joists):
         for dof, kl, T, Sm, tag, L in m.elems:
             if tag[0] == "ply" and tag[1] == "x":
                 xa, xb = m.xy[dof[0] // 3][0], m.xy[dof[3] // 3][0]
-                if BEAR[0] - 1e-6 <= min(xa, xb) and max(xa, xb) <= BEAR[1] + 1e-6:
+                if bear[0] - 1e-6 <= min(xa, xb) and max(xa, xb) <= bear[1] + 1e-6:
                     continue
             f = kl @ (T @ u[dof]); s = max(abs(f[1]), abs(f[4])) / Sm
             k = ("joist" if tag[1].startswith("jb") else "rail") if tag[0] == "rail" else ("ply" if tag[2] else "plyc")
@@ -72,7 +74,7 @@ if __name__ == "__main__":
           "Cross-axis stiffness 35% (sanded/cabinet ply). Plywood stress read at the faces of the 4.5\" bearing over "
           "x = 28.5..33 (the model's single support line there is a knife edge). Each cell: max sag / ply along / "
           "across (psi) / worst rail / worst wing-B joist.\n")
-    res = [(n, run(p, j)) for n, p, j in VARIANTS]
+    res = [(v[0], run(*v[1:])) for v in VARIANTS]
     print("| Case | " + " | ".join(n for n, _ in res) + " |")
     print("|---|" + "---|" * len(res))
     fl = lambda v, a: f"{v:.0f}" + ("**X**" if v > a else "")

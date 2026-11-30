@@ -17,12 +17,11 @@ L1 = [  # name, polygon in sheet coords, label, plan position
 ]
 HOLE = (90 - 5.0625, 30 - 5.0625, 3.625)   # u0, v0, size: 1-7/16 from the end and back edges
 L2 = [
-    ("2A strip", [(0, 0), (75.75, 0), (75.75, 15), (0, 15)], "2A  75¾ x 15   x -30..45¾, y 0..15"),
+    ("2A strip", [(0, 0), (75, 0), (75, 15), (0, 15)], "2A  75 x 15   x -30..45, y 0..15"),
     ("2B arm", [(0, 15 + K), (60, 15 + K), (60, 30 + K), (0.75, 30 + K), (0.75, 30 + K - 15 + 15), (0, 30 + K)], ""),
 ]
 # 2B: 60 long (y -45..15) x 15 (x 45..60), notch 3/4 x 15 at the back end (x 45..45.75, y 0..15)
-L2[1] = ("2B arm", [(0, 15 + K), (60, 15 + K), (60, 30 + K), (15, 30 + K), (15, 29.25 + K), (0, 29.25 + K)],
-         "2B  60 x 15   x 45..60, y -45..15\n¾ x 15 notch at the back end")
+L2[1] = ("2B arm", [(0, 15 + K), (60, 15 + K), (60, 30 + K), (0, 30 + K)], "2B  60 x 15   x 45..60, y -45..15")
 
 fig, axs = plt.subplots(2, 1, figsize=(12, 13))
 for ax, parts, title, col in ((axs[0], L1, "Sheet 1: level 1 (work top)  3 pieces", "#c8ad84"),
@@ -39,7 +38,7 @@ for ax, parts, title, col in ((axs[0], L1, "Sheet 1: level 1 (work top)  3 piece
         ax.text(30, 46.7, "offcuts 2¾ x 30 (ripped off 1B and 1C)", ha="center", va="center", fontsize=8)
     else:
         ax.text(48, 39.5, "offcut 17¾ x 96 (spare: lower shelf, jigs)", ha="center", va="center", fontsize=9)
-        ax.text(86, 7.5, "offcut\n20⅛ x 15", ha="center", va="center", fontsize=8)
+        ax.text(86, 7.5, "offcut\n20⅞ x 15", ha="center", va="center", fontsize=8)
         ax.text(78, 22.6, "offcut 35⅞ x 15", ha="center", va="center", fontsize=8)
     ax.set_xlim(-2, 98); ax.set_ylim(-2, 50); ax.set_aspect("equal"); ax.set_title(title, loc="left")
     ax.set_xticks(range(0, 97, 12)); ax.set_yticks(range(0, 49, 12)); ax.grid(alpha=0.2)

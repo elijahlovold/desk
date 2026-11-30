@@ -1,8 +1,8 @@
 # Wood work bench — design notes
 
 Model: `wood-work-bench.blend` (Blender displays inches; scene unit scale 1, stored in meters).
-Backups: `.pre-exact`, `.pre-rev2`, `.pre-rev3`, `.pre-rev4`, `.rev4-split-post` (rev 4 with the split post and its animation), `.pre-recut` (rev 4d).
-Structural justification: `structural-analysis.md`. Current revision: **rev 4e** (2026-11-29).
+History: the project is a git repo; earlier revisions are in the git history (no more `.blend` backup copies).
+Structural justification: `structural-analysis.md`. Current revision: **rev 4g** (2026-11-29). FreeCAD model, FEM and drawings: `../freecad/README.md`, `drawings/resin-table-drawings.pdf`.
 The rev-4 animation (`renders/corner_removal_rev4-split-post_OBSOLETE.mp4`) shows the split post and no longer matches;
 its keyframes were removed. The two cameras and the floor are kept in the Animation collection for a redo.
 
@@ -26,10 +26,33 @@ its keyframes were removed. The two cameras and the floor are kept in the Animat
 
 | Assembly | Parts | Joined |
 |---|---|---|
-| Frame 1 (level 1) | Back Rail 87 + Back Rail Sister 69 ¾ (to x 42.75), Outer Rail Y 55½, Inner Rail Y 54 + **Inner Rail Y Sister 54**, Seam Ledger 27, Front Rail 55½, Center Rail X 55½, Wing B Joists **3** × 25½, Leg 1 Mount 30, Leg 2 Mount 30, 3/4" ply top in 3 pieces (one sheet) | glued corners, hangers, ply screwed on |
-| Frame 2 (level 2) | Back Rail 87, Outer Rail Y 55½, Inner Rail Y 55½, Front Rail 72, Leg 1 Mount 15, Leg 2 Mount 15, 3/4" ply shelf (2 strips) | same |
+| Frame 1 (level 1) | Back Rail 87 + Back Rail Sister 69 ¾ (to x 42.75), Outer Rail Y 55½, Inner Rail Y 54 + **Inner Rail Y Sister 54**, Front Rail 57, Center Rail X 57, Wing B Joists **3** × 25½ + **Wing B Brace 13½** (along y at x 45, Joist 1 → Joist 3), Leg 1 Mount 30, Leg 2 Mount 30, 3/4" ply top in 3 pieces (one sheet) | glued corners, hangers, ply screwed on |
+| Frame 2 (level 2) | Back Rail 87, Outer Rail Y 55½, Inner Rail Y 55½, Front Rail 72, Leg 1 Mount 15, Leg 2 Mount 15, Seam Cleat 8, 3/4" ply shelf (2 strips) | same |
 | Leg 1, Leg 2 | full-height post 58¼, short post 27, upper stretcher 23, lower stretcher 23 (center 7" off the floor), shelf stretcher 11½, 45° shelf brace, **bearing cleats 30 (L1) + 15 (L2)** | glued ladders; frame sits on the cleats and **bolts** to them, 4 bolts at L1, 2 at L2 |
 | Corner Post | **one 4x4 × 57¾** (floor, through a hole in the L1 ply, to ½" under the L2 ply), 2 bolted L1 cleats, 2 inside 45° knee braces | everything bolts; no glue between assemblies |
+
+### Rev 4g changes (1B brace)
+
+- **Frame 1 Wing B Brace** (2x4 × 13½, x 44.25..45.75, y −29.25..−15.75), hung on 2 face-mount hangers from Joist 1 and
+  Joist 3 under the middle of panel 1B. Worst 1B plywood stress goes from 93% to 65% (structural-analysis §15). Cut it
+  from an offcut.
+
+### Rev 4f changes (seam ledger dropped)
+
+- **Frame 1 Seam Ledger deleted.** With 1A continuous over x = 30 there's no plywood seam left for it to carry.
+  - The Front Rail and Center Rail X are 1½" longer (57, x −27..30) and hang directly on the Inner Rail Y.
+  - The 3-ply hanger at the back becomes a **double** face-mount hanger (inner Y + sister → back sister).
+- **Cost** (`calc/cut_layout.py`, analysis §14): the frame members don't change (worst rail 77%, sag 0.200"). The plywood along
+  the grain rises where 1A's front edge crosses the inner Y (30, −15), because the ledger used to stiffen that corner:
+  - 250 lb on the old seam line: 1,019 psi, 85% of the rough 1,200 limit.
+  - 400 lb kneeling over the inner Y: 1,168 psi, which is 61% of the short-duration limit.
+- **Saves** one 27" board and its glue-up. The hanger count is unchanged; the back hanger goes from 3-ply to double.
+- **Level-2 seam: plain butt joint, no notch.** 2A is 75 × 15 (x −30..45) and 2B is a full 15 × 60 rectangle (x 45..60).
+  - 2B sits on the inner Y. 2A's end sits on a new **8" seam cleat**, a 2x4 glued and screwed (3 × #10 × 3") to the inner Y's
+    west face: x 43.5..45, y 3⅝..11⅝, top flush. It fits between the two hanger side plates.
+  - Without the cleat, 100 lb on 2A's end would sag 0.096" and step down from 2B. Cross-grain stress would be 590–710 psi
+    (limit ~600), and 940 with 200 lb leaning there.
+  - With the cleat: 0.061", 320–330 psi. That's as good as the old notch (`calc/l2_seam.py`).
 
 ### Rev 4e changes (plywood: one sheet per level)
 
@@ -48,9 +71,8 @@ its keyframes were removed. The two cameras and the floor are kept in the Animat
 - **Check** (`calc/cut_layout.py`, analysis §13): worst over all level-1 cases, 0.202" sag and 729 / 548 psi plywood stress
   (along / across the grain), against 0.213" and 997 / 464 for rev 4d. The rails don't change (77%), and the joists are at 40%.
   Without moving the joists, the new seams would be unsupported: 3,094 psi, not acceptable.
-- **Seam Ledger stays.** It's still the header for the front rail and Center X, and 1A now bears on it continuously.
-- **Level 2** is unchanged in layout. The model now has the ¾ × 15 notch that the notes already described: 2A ends at x 45.75,
-  centered on the inner Y.
+- ~~Seam Ledger stays.~~ Deleted in rev 4f.
+- **Level 2** layout unchanged here. (Its notched seam was replaced by a butt joint in rev 4f.)
 - Level 2 tops are shown in a lighter tint in the model to tell the two materials apart.
 
 ### Rev 4d changes (calc refresh, same day)
@@ -140,9 +162,9 @@ its keyframes were removed. The two cameras and the floor are kept in the Animat
 | Joint type | Where | Method |
 |---|---|---|
 | Frame corners | back rail / Leg 1 mount, back rail / outer rail, outer rail / Leg 2 mount (both levels) | end half-lap, glue + 2 screws |
-| Face-mount hangers (12) | L1: front rail → seam ledger, center X → Leg 1 mount, center X → seam ledger, ledger + inner Y + inner Y sister → back sister (**3-ply, 4½" seat**), joists 1, 2 and 3 → inner Y sister and → outer rail. L2: front → inner Y, inner Y → back rail | LUS24 class, maker's fasteners |
+| Face-mount hangers (14) | L1: front rail → inner Y, center X → Leg 1 mount, center X → inner Y, inner Y + inner Y sister → back sister (**double, 3⅛" seat**), joists 1, 2 and 3 → inner Y sister and → outer rail, Wing B brace → joists 1 and 3. L2: front → inner Y, inner Y → back rail | LUS24 class, maker's fasteners |
 | Concealed-flange hangers (4) | L1/L2 front → Leg 1 mount; L2 inner Y → Leg 2 mount; L1 inner Y + sister → Leg 2 mount (**double**) | |
-| Seam ledger and sisters | glued and screwed to the inner Y rail / back rail | glue + 3" screws every 8" |
+| Sisters | glued and screwed to the inner Y rail / back rail | glue + 3" screws every 8" |
 | Legs to frame | frame mount sits on a 2x4 cleat glued + screwed to the ladder's inner face; bolted face-to-face through the stretcher | 3/8"-16 × 3" bolts into tee-nuts on the mount's inner face, **match-drilled 25/64"**. Leg 1 L1 at y −9.75, −3.25, 3.25, 9.75; Leg 2 L1 at x 35, 41.75, 48.25, 55 (z −1.75). Leg 1 L2 at y 4.5, 9.5; Leg 2 L2 at x 49, 54.5 (z 29.5). Bolts stay off the posts because the rail ends land there. |
 | Plywood to frame | every rail it crosses | #8 × 1¼" screws at 8" (edges) / 12" (field) |
 
@@ -200,8 +222,8 @@ stand the bench up, then fit the legs.
 | **1A** | 90 × 30 | x −30..60, y −15..15 | notch 1½ × 3½ at Leg 1's back post (x −30..−28.5, y 11.5..15); 3⅝" square hole for the corner post (x 54.94..58.56, y 9.94..13.56: 1 7/16 in from the right end and the back edge) | along x |
 | **1B** | 30 × 15 | x 30..60, y −30..−15 | none | along x |
 | **1C** | 30 × 15 | x 30..60, y −45..−30 | notch 3½ × 1½ at Leg 2's outer post (x 56.5..60, y −45..−43.5) | along x |
-| **2A** | 75¾ × 15 | x −30..45.75, y 0..15 | none | along x |
-| **2B** | 60 × 15 | x 45..60, y −45..15 | ¾ × 15 notch at the back end, inner edge (x 45..45.75, y 0..15), where 2A ends | along y |
+| **2A** | 75 × 15 | x −30..45, y 0..15 | none; the end rests on the 8" seam cleat | along x |
+| **2B** | 60 × 15 | x 45..60, y −45..15 | none | along y |
 
 - **Sheet 1 (level 1):**
   1. Rip a 30" strip.
@@ -210,13 +232,13 @@ stand the bench up, then fit the legs.
   4. Leftover: 17⅞ × 35¾, two 2¾ × 30, and 5⅞ × 30.
 - **Sheet 2 (level 2):**
   1. Rip two 15" strips.
-  2. Crosscut them to 75¾ (**2A**) and 60 (**2B**).
-  3. Leftover: **17¾ × 96** (good for a lower shelf or jigs), 15 × 20⅛, and 15 × 35⅞.
+  2. Crosscut them to 75 (**2A**) and 60 (**2B**).
+  3. Leftover: **17¾ × 96** (good for a lower shelf or jigs), 15 × 20⅞, and 15 × 35⅞.
 - **Seams:**
   - 1A/1B at y −15, over Joist 3.
   - 1B/1C at y −30, over Joist 1.
-  - 2A/2B over the L2 inner Y.
-  - Every panel edge bears ¾" on a joist or rail. Screw both sides of every seam at 6".
+  - 2A/2B butt at x 45: 2B on the L2 inner Y, 2A's end on the seam cleat.
+  - Every panel edge bears ¾" or more on a joist, rail or cleat. Screw both sides of every seam at 6".
 
 ## Feet
 
@@ -230,20 +252,22 @@ Use levelers in all 5 floor posts: a 3/8"-16 threaded insert plus a rubber-padde
 | 1 | 69 ¾ | Frame 1 Back Rail Sister |
 | 1 | 72 | Frame 2 Front Rail |
 | 2 | 58¼ | Leg 1 Back Post, Leg 2 Outer Post |
-| 5 | 55½ | Frame 1 Front Rail, Frame 1 Center Rail X, Frame 1 Outer Rail Y, Frame 2 Outer Rail Y, Frame 2 Inner Rail Y |
+| 2 | 57 | Frame 1 Front Rail, Frame 1 Center Rail X |
+| 3 | 55½ | Frame 1 Outer Rail Y, Frame 2 Outer Rail Y, Frame 2 Inner Rail Y |
 | 2 | 54 | Frame 1 Inner Rail Y + Inner Rail Y Sister |
 | 3 | 25½ | Frame 1 Wing B Joists 1–3 |
-| 1 | 27 | Frame 1 Seam Ledger |
+| 1 | 13½ | Frame 1 Wing B Brace (from offcut) |
 | 2 | 27 | Leg 1 Front Post, Leg 2 Inner Post |
 | 4 | 23 | Leg 1/2 Upper and Lower Stretchers |
 | 2 | 11½ | Leg 1/2 Shelf Stretchers |
+| 1 | 8 | Frame 2 Seam Cleat (from offcut) |
 | 2 | 15 5/8 LP | Leg 1/2 Shelf Braces |
 | 2 | 12 ¼ | Corner truss horizontal legs |
 | 2 | 17 5/16 LP | Corner truss braces (level / plumb cuts) |
 | 1 | 17 ¼ LP | Corner cleat, outer (45° front end) |
 | 1 | 15 ¾ LP | Corner cleat, back (45° front end) |
 
-These nest into 14 × 8' 2x4, so **buy 15–16**. Also **1 × 2x8 × 8'** (below), **1 × 4x4 × 8'** (57¾ corner post) and
+These nest into 13 × 8' 2x4, so **buy 14–15**. Also **1 × 2x8 × 8'** (below), **1 × 4x4 × 8'** (57¾ corner post) and
 **2 sheets of 3/4" plywood** (one per level, see Plywood tops).
 
 ### Leg mounts and cleats from one 2x8
@@ -294,10 +318,11 @@ To take the bench apart, remove: 12 leg bolts, then the 10 post-assembly bolts (
 | Qty | Item | Use |
 |---|---|---|
 | ~14 | #10 × 3" structural screw | post assembly glue-up |
-| 11 | face-mount 2x4 joist hanger (LUS24 class) | |
-| 1 | 3-ply 2x4 face-mount hanger (4½" seat) | ledger + inner Y + sister → back sister |
+| 13 | face-mount 2x4 joist hanger (LUS24 class) | |
+| 1 | double 2x4 face-mount hanger (3⅛" seat, LUS24-2 class) | inner Y + sister → back sister |
 | 3 | concealed-flange 2x4 hanger | flush-end T joints |
 | 1 | double concealed-flange 2x4 hanger | L1 inner Y + sister → Leg 2 mount |
 | 16 | #10 × 3" structural screw | leg bearing cleats → ladder (with glue) |
+| 3 | #10 × 3" structural screw | L2 seam cleat → inner Y (with glue) |
 | ~120 | #8 × 1¼" screw | plywood → frames |
 | 5 | 3/8"-16 threaded insert + rubber leveling foot | feet (the only inserts, for leveler adjustment) |

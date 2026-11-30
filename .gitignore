@@ -1,2 +1,9 @@
 *.blend1
 renders/
+__pycache__/
+# FEM solver scratch (regenerate with freecad/fem_run.py); keep the summary
+freecad/fem/results/*
+!freecad/fem/results/summary.md
+!freecad/fem/results/joints.txt
+freecad/fem/results_*/
+*.FCBak

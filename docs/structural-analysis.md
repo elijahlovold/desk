@@ -21,6 +21,10 @@ deleted; only post-assembly → frame bolts. Removal by sliding the assembly out
 shelf is re-cut as 2 strips with the only seam over the L2 inner Y rail, so the L2 seam joist is deleted (§7).
 Revision 4e (2026-11-29): one plywood sheet per level (the two sheets are different materials). Level 1 re-cut as a continuous
 90 × 30 top plus two arm pieces; wing-B joists moved under the new seams (y −30, −15) plus one at y −4.5 (§13).
+Revision 4f (2026-11-29): Frame 1 Seam Ledger deleted; front rail and Center X hang on the inner Y (§14). Level-2 seam is a plain
+butt joint at x 45 with an 8" seam cleat under 2A's end (§14).
+Revision 4g (2026-11-29): 13½" Wing B Brace along y at x = 45 under the middle of panel 1B, hung between Joists 1 and 3 (§15).
+Whole-bench FEM in CalculiX added as a cross-check (§15, `freecad/`).
 
 ## 1. Basis
 
@@ -567,3 +571,74 @@ Other layouts were rejected:
   1,339 / 670 psi on the same case, so this isn't new to the re-cut. Kneeling is short-duration (C_D 1.6 on the
   normal-duration allowables), which leaves 1,920 / 960.
 
+## 14. Rev 4f: seam ledger dropped
+
+The ledger (x 28.5..30, y −15..12) was there to carry wing A's plywood edge at the old x = 30 seam, and to act as the header for
+the front rail and Center X. Since rev 4e, 1A runs continuously over x = 30, so the edge it carried is gone. The front rail and
+Center X now run to x = 30 and hang on the inner Y. In `calc/cut_layout.py`, the support at x = 30 loses its ledger stiffening
+(`ledger=False`), and the plywood is read at the face of the 3" inner Y + sister bearing.
+
+| Worst, standard cases | Sag | Plywood along / across (psi) | Rails | Wing-B joists |
+|---|---|---|---|---|
+| Rev 4e (with ledger) | 0.202" | 729 / 548 | 77% | 40% |
+| **Rev 4f (no ledger)** | **0.200"** | **1,168 / 548** | **77%** | **40%** |
+
+- The frame is unaffected. The inner Y is sistered full length, and 400 lb kneeling over it is still 58%.
+- The plywood peak moves to 1A's front edge where it crosses the inner Y (30, −15). Without the ledger, the edge strip
+  hogs over the inner Y alone.
+  - 250 lb at (30, −5): 1,019 psi (85% of the rough 1,200 normal-duration allowable).
+  - 400 lb kneeling at (30.75, −20): 1,168 psi. Kneeling is short-duration (C_D 1.6), so that's 61%.
+  - These come from a 0.75" grillage edge strip with a knife-edge support. Averaged over the outer 2½" of the edge, they're
+    about 10% lower.
+- Sag over the inner Y under the kneeling load goes from 0.128" to 0.139".
+- Verdict: acceptable. If that edge ever shows a crack or creep, putting the ledger back restores the rev 4e numbers.
+
+### Level-2 seam: butt joint instead of the notch
+
+The notch (2A to 45.75, 2B with a ¾ × 15 notch) is replaced by a butt joint at x = 45. 2B is a plain rectangle on the inner Y.
+2A's end has no rail under it, so the question is whether a 15"-wide strip needs support at its end (`calc/l2_seam.py`,
+`calc/results_l2_seam.md`):
+
+| Case (2A's end zone) | Old notch | Butt, nothing under 2A | **Butt + 8" cleat** |
+|---|---|---|---|
+| 100 lb on 2A's end: sag / ply across | 0.065" / 84 psi | 0.096" / 588 psi | **0.061" / 318 psi** |
+| 100 lb, small patch at the end | 0.063" / 140 | 0.094" / **708** | **0.060" / 332** |
+| 200 lb leaning on the end | 0.121" / 151 | 0.181" / **939** | **0.111" / 607** |
+
+- Unsupported, the free edge spans the 12½" between the front and back rails across the grain. It reaches the rough
+  cross-grain limit at 100 lb and drops about 0.1" below 2B, which leaves a visible step at the seam. So it needs support.
+- An 8" 2x4 cleat on the inner Y's west face (x 43.5..45, y 3⅝..11⅝, between the hanger side plates) restores notch-level
+  sag. The 200 lb case at 607 psi is short-duration (C_D 1.6, allowable ~960).
+- Biscuits or dowels across the seam would also work, tying 2A's edge to 2B. The cleat is simpler and keeps the panels separate.
+
+
+
+## 15. Rev 4g: whole-bench FEM and the 1B brace
+
+**FEM model** (`freecad/fem_run.py`; workflow in `freecad/README.md`). The whole bench is one CalculiX model, and each
+load case is solved separately:
+- 2x4s/4x4 are beams with their true sections. The plywood is orthotropic shells, each panel separate.
+- Lapped and bolted joints are rigid. Butts and hangers are pins with twist held. Post feet are pinned.
+- Point loads go on a small square of the top: 4" for 250 lb, 3" for kneeling.
+- Each panel is held on the centreline of the framing under it, which matches the earlier FE.
+
+Against the earlier FE: front rail 76% vs 77%, panel 1B 91% vs 91%. Holding the panel across the full 1.5" bearing
+width instead gives about 30% lower plywood stresses, so the centreline numbers are the conservative bound.
+
+**Panel 1B** (30x15, grain along x) spans 15" across the grain between Joists 3 and 1. It was the worst panel. A 250 lb
+patch moved over a 35-point grid on 1B gave:
+
+| Layout | Worst ply utilization | Worst sag | Worst framing |
+|---|---|---|---|
+| Rev 4f (none) | 93% | 0.103" | 49% |
+| Brace along y at x = 45, 13½" (**chosen**) | 65% | 0.071" | 49% |
+| Joist along x at y = −22.5, 25½" | 61% | 0.065" | 51% |
+
+The short y-brace almost matches a full joist. It splits 1B into two near-square bays, and the load then goes mostly
+along the grain to the brace. The brace hangs from Joists 1 and 3 with 2 face-mount hangers.
+
+**Rev 4g results** (19 cases, `freecad/fem/results/summary.md`):
+- Worst plywood: panel 1C centre at 68% (250 lb). 1B is now 60% at most.
+- Worst framing: front rail at 76% (250 lb on the front edge).
+- Kneeling cases: 46% or less of the short-duration allowable.
+- Largest sag: 0.16" (front edge, 250 lb).
