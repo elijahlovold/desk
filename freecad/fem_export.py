@@ -3,18 +3,20 @@
 For every wooden part: vertices, volume, bbox (inches); for plywood tops also the outline loops of the top face.
 Contacts: every pair of parts that touch (gap < 0.02"), with the overlap box of their bounding boxes.
 Hangers: bounding boxes of the hanger meshes (they turn the touching joint into a pin).
-Run:  exec(open("/home/elovold/dox/projs/resin-table/freecad/fem_export.py").read())
+Run:  exec(open("/home/elovold/repos/bench/freecad/fem_export.py").read())
 """
 import json, os, itertools
 import FreeCAD as App
 
-PROJ = "/home/elovold/dox/projs/resin-table"
+PROJ = "/home/elovold/repos/bench"
+VARIANT = globals().get("VARIANT") or os.environ.get("BENCH_VARIANT", "")   # "" = base model, "planed" = freecad/variants.py
+SUF = f"-{VARIANT}" if VARIANT else ""
 IN = 25.4
 TOL = 0.02
 
 
 def doc():
-    return [d for d in App.listDocuments().values() if d.FileName.endswith("Table.FCStd")][0]
+    return [d for d in App.listDocuments().values() if d.FileName.endswith(f"Table{SUF}.FCStd")][0]
 
 
 def bb(b):
@@ -49,7 +51,7 @@ def export():
         if o.TypeId == "Mesh::Feature" and o.Label.startswith("Hanger"):
             out["hangers"].append({"name": o.Label, "bbox": bb(o.Mesh.BoundBox)})
     os.makedirs(os.path.join(PROJ, "freecad", "fem"), exist_ok=True)
-    path = os.path.join(PROJ, "freecad", "fem", "geometry.json")
+    path = os.path.join(PROJ, "freecad", "fem", f"geometry{SUF}.json")
     json.dump(out, open(path, "w"), indent=0)
     return {"path": path, "parts": len(out["parts"]), "contacts": len(out["contacts"]), "hangers": len(out["hangers"])}
 

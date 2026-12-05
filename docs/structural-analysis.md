@@ -642,3 +642,65 @@ along the grain to the brace. The brace hangs from Joists 1 and 3 with 2 face-mo
 - Worst framing: front rail at 76% (250 lb on the front edge).
 - Kneeling cases: 46% or less of the short-duration allowable.
 - Largest sag: 0.16" (front edge, 250 lb).
+
+## 16. Moving the bench: racking and twist (FEM, 2026-12-04)
+
+**Question:** does dragging or shoving the bench rack the leg ladders, and does a ladder need a cross brace?
+
+**Load:** 150 lb horizontal, spread over the level-1 top, short duration (×1.6). That is a hard shove, or the
+force to drag the loaded bench (friction about 0.5 × roughly 300 lb). Cases 24–30 in
+`freecad/fem/results/summary.md`. The feet carry weight in every case; how they resist sliding varies:
+
+| Case | Sway | Worst member |
+|---|---|---|
+| All feet grip (normal dragging), push along x | 0.06" | 14% |
+| All feet grip, push along y | 0.07" | 18% |
+| Push over Leg 1 only, only Leg 1 grips (pure in-plane racking) | 0.35" | Leg 1 posts 36% |
+| Push over Leg 2 only, only Leg 2 grips (pure in-plane racking) | 0.19" | Leg 2 posts 36% |
+| Push along x at the far end, only Leg 2's feet catch | 1.6" | Leg 2 Outer Post **121%** |
+| Push along y at the far end, only Leg 1's feet catch | 3.6" | Leg 1 Front Post **142%** |
+
+- **Normal dragging is not a problem.** With every foot sliding against friction, the shove barely moves the bench.
+- **In-plane racking of a ladder is fine in the FEM.** But the FEM holds each ladder's glued cleat lap rigid, and that
+  lap is what resists racking. Hand check: 36% post stress means about 2,300 lb·in at each post's cleat lap. Four #10
+  screws about 1¾" from the lap centre carry roughly 330 lb each, against about 160 lb allowable (short duration).
+  So the screws alone are about 2× over and the glue line does the work. This is the uncertain joint.
+- **The overstress is twist, not racking.** When one end snags and the far end is shoved, the bench rotates about the
+  snagged leg. That ladder bends sideways through its 1½" thickness just below the cleat (the out-of-plane movement
+  in the summary's last table: 0.45" at Leg 1, while in-plane is 0.10").
+
+**Cross brace test** (`fem/geometry-brace.json`: a 2x4 diagonal in each ladder, from the lower stretcher at one post to
+the upper stretcher at the other, both ends butted):
+- In-plane racking: post stress 36% → 17%. Most of the shear moves into the diagonal as axial force, so the cleat-lap
+  joint no longer has to carry it in bending.
+- Twist (snag at the far end): 142% → 131% and 121% → 107%. The diagonal is in the wrong plane to help.
+
+**Conclusion:**
+- A diagonal in each ladder is cheap and takes the racking load off the glued cleat laps (the uncertain joint).
+  Recommended, though not required by the FEM.
+- It does not fix the snag-twist case. That needs out-of-plane stiffness at the legs, such as knee braces from each
+  leg post to the frame rail perpendicular to its ladder, or a low stretcher tying the two ladders together.
+  Otherwise: lift one end or use furniture sliders instead of shoving the bench from the far end.
+- The planed variant (1¼ × 3¼) is about 1.5× worse in every racking and twist case (snag cases 184% / 220%).
+
+## 17. Rev 4h: rails inset 1" for hangers everywhere (FEM, 2026-12-04)
+
+Every rail that used to end flush with the end of its carrier now stops 1" short, so all 22 joints take a standard face-mount
+hanger (design-notes, rev 4h). The plywood overhangs those frame edges by 1". Base design, same 30 cases as §15/16:
+
+| | Before (rev 4g) | Rev 4h |
+|---|---|---|
+| Worst frame member (L1 front rail, 250 lb at the front edge) | 76% | 77% |
+| Worst plywood (1C centre) | 67% | 66% |
+| L1 250 lb on the inner Y line (30.75, −15): plywood | 29% | 47% (1B/1C edge now overhangs the inner Y by 1") |
+| L2 2A end, 100 / 200 lb | 16% / 16% | 16% / 18% |
+| Snag twist, Leg 2 / Leg 1 | 121% / 142% | 122% / 143% |
+| In-plane racking, posts | 36% | 36% |
+
+- The L2 seam needed a change: the inner Y moved to x 46, so a 2x4 seam cleat could give 2A only ½" of bearing
+  (FEM 91%). A 7" block of the 4x4 offcut (x 42.5..46) gives 2A 2½", which brings it back to 16–18%.
+- FEM fixes made on the way: plywood is now meshed on every support's centreline, not only the contact-patch middle (with
+  "line" bearing the plate is tied only there, so an off-centre support had held nothing). Beam stations within 0.002" are
+  merged, because a half-length like 29.3185 rounded both ways and made a zero-length element that CalculiX rejects.
+- Planed variant (1¼ × 3¼): L1 front rail 102% (was 101%), worst plywood 73% (inner Y line, was 44%), snag twist 186% / 220%.
+  Still report-only, as before.

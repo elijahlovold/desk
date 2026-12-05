@@ -21,8 +21,9 @@ import numpy as np
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 FEM = os.path.join(HERE, "fem")
-GEOM = os.path.join(FEM, "geometry.json")
-OUT = os.path.join(FEM, os.environ.get("FEM_OUT", "results"))
+SUF = f"-{os.environ['BENCH_VARIANT']}" if os.environ.get("BENCH_VARIANT") else ""   # variant: geometry-planed.json -> results-planed/
+GEOM = os.path.join(FEM, f"geometry{SUF}.json")
+OUT = os.path.join(FEM, os.environ.get("FEM_OUT", f"results{SUF}"))
 
 H_PLATE = 0.75          # plate mesh size, in
 H_BEAM = 1.0            # beam element length, in
@@ -73,6 +74,22 @@ CASES = [
     ("Acc desk 100 lb lean, outer front corner (59,-63.5)", 0, 0, [(59, -63.5, 3, 100, 1)], "short"),
     ("Acc desk 100 lb lean, inner front corner (31,-63.5)", 0, 0, [(31, -63.5, 3, 100, 1)], "short"),
 ]
+# Moving the bench: a horizontal shove spread over the level-1 top (index 6: push (Fx, Fy) lb on level 1, and which
+# feet hold sideways: None = every foot (friction shared), else feet of members whose name contains one of the strings;
+# the other feet only carry weight). PUSH = a hard shove / the force to drag the loaded bench (about 0.5 x 300 lb).
+PUSH = 150
+CASES += [
+    (f"Moving: {PUSH} lb push along +x, all feet hold", 0, 0, [], "short", 0, {"push": (PUSH, 0), "hold": None}),
+    (f"Moving: {PUSH} lb push along +y, all feet hold", 0, 0, [], "short", 0, {"push": (0, PUSH), "hold": None}),
+    (f"Moving: {PUSH} lb along +x, only Leg 2 feet catch", 0, 0, [], "short", 0, {"push": (PUSH, 0), "hold": ["Leg 2"]}),
+    (f"Moving: {PUSH} lb along +y, only Leg 1 feet catch", 0, 0, [], "short", 0, {"push": (0, PUSH), "hold": ["Leg 1"]}),
+    (f"Moving: {PUSH} lb along -x, Leg 1 + corner post catch", 0, 0, [], "short", 0, {"push": (-PUSH, 0), "hold": ["Leg 1", "Corner Post"]}),
+    # the same shove applied over the snagged leg only (no twist): pure in-plane racking of that ladder
+    (f"Racking: {PUSH} lb along +y over Leg 1, only Leg 1 feet catch", 0, 0, [], "short", 0,
+     {"push": (0, PUSH), "hold": ["Leg 1"], "region": (-31, -20, -46, 16)}),
+    (f"Racking: {PUSH} lb along +x over Leg 2, only Leg 2 feet catch", 0, 0, [], "short", 0,
+     {"push": (PUSH, 0), "hold": ["Leg 2"], "region": (29, 61, -46, -34)}),
+]
 
 
 # ---------------------------------------------------------------- geometry helpers
@@ -109,7 +126,7 @@ class Member:
         k = int(np.argmax(ext))
         self.ed = axes[1 + k]                              # depth direction (beam local 1-axis)
         self.d, self.t = max(ext), min(ext)                # true section (plumb/level end cuts keep it exact)
-        self.stations = {-self.L / 2, self.L / 2}
+        self.stations = {round(-self.L / 2, 3), round(self.L / 2, 3)}   # rounded like station() keys, or a near-duplicate end node appears
 
     def tproj(self, q):
         return float(np.clip((np.asarray(q) - self.c) @ self.e1, -self.L / 2, self.L / 2))
@@ -174,9 +191,12 @@ class Model:
         return i
 
     def station(self, m, t):
-        key = (m.name, round(t, 3))
+        t = round(float(t), 3)
+        near = [s for s in m.stations if abs(s - t) <= 2e-3]    # a half-length like 29.3185 rounds either way: reuse
+        if near: t = near[0]
+        key = (m.name, t)
         if key not in self.mnode:
-            self.mnode[key] = self.new_node(m.at(t)); m.stations.add(round(t, 3))
+            self.mnode[key] = self.new_node(m.at(t)); m.stations.add(t)
         return self.mnode[key]
 
     def build(self):
@@ -225,11 +245,11 @@ class Model:
         for p in self.plates:
             self.build_plate(p)
         # --- floor supports
-        self.fixed = []
+        self.fixed, self.fixed_by = [], []
         for m in M.values():
             if m.bbox[2] <= FLOOR + 0.01:
                 t = -m.L / 2 if m.at(-m.L / 2)[2] < m.at(m.L / 2)[2] else m.L / 2
-                self.fixed.append(self.station(m, t))
+                self.fixed.append(self.station(m, t)); self.fixed_by.append((self.fixed[-1], m.name))
         # --- beam meshes
         self.beam_elems = {}
         for m in M.values():
@@ -271,6 +291,10 @@ class Model:
         xv, yv = list(xs0), list(ys0)
         for m, lo, hi in bear:
             xv += [lo[0], hi[0], (lo[0] + hi[0]) / 2]; yv += [lo[1], hi[1], (lo[1] + hi[1]) / 2]
+            # the support's centreline too ("line" bearing ties only there): it is off the patch middle when the
+            # support sticks out past the plate edge (e.g. the L2 seam block under the 2A/2B seam)
+            if lo[0] - 1e-6 <= m.c[0] <= hi[0] + 1e-6: xv.append(m.c[0])
+            if lo[1] - 1e-6 <= m.c[1] <= hi[1] + 1e-6: yv.append(m.c[1])
         xs, ys = grid_lines(xv, X0, X1, H_PLATE), grid_lines(yv, Y0, Y1, H_PLATE)
         nid, elems = {}, []
         for i in range(len(xs) - 1):
@@ -368,8 +392,6 @@ class Model:
             dep.add((h2, terms[0][0]))
             tt = [t for k, v in terms for t in ((h2 + 1, k, v), (f2 + 1, k, -v))]
             w(f"{len(tt)}\n" + "".join(",".join(f"{n},{k},{v:.6f}" for n, k, v in tt[i:i + 4]) + "\n" for i in range(0, len(tt), 4)))
-        w("*BOUNDARY\n")
-        for n in self.fixed: w(f"{F(n) + 1},1,3\n")
         wood = [s for s in {e[1] for e in lines_el} if not s.startswith("L")]
         w("*ELSET, ELSET=EWOOD\n" + "\n".join(wood) + "\n")
         # loads
@@ -377,8 +399,22 @@ class Model:
         for case in CASES:
             name, q1, q2, pts, dur = case[:5]
             qlev = {"top1": q1, "top2": q2, "top3": case[5] if len(case) > 5 else 0}
-            w(f"*STEP\n*STATIC\n*DLOAD, OP=NEW\nEWOOD,GRAV,{G},0.,0.,-1.\n*CLOAD, OP=NEW\n")
+            extra = case[6] if len(case) > 6 else {}
+            hold = extra.get("hold")
+            w("*STEP\n*STATIC\n*BOUNDARY, OP=NEW\n")
+            for n, mname in self.fixed_by:            # every foot carries weight; the holding ones also stop sliding
+                if hold is None or any(h in mname for h in hold): w(f"{F(n) + 1},1,3\n")
+                else: w(f"{F(n) + 1},3,3\n")
+            w(f"*DLOAD, OP=NEW\nEWOOD,GRAV,{G},0.,0.,-1.\n*CLOAD, OP=NEW\n")
             F_ = defaultdict(float)
+            FH = defaultdict(lambda: [0.0, 0.0])
+            if "push" in extra:
+                top = sorted({F(n) for pname, (elems, grain, l) in self.plate_elems.items() if l == "top1" for ns in elems for n in ns})
+                if "region" in extra:
+                    x0, x1, y0, y1 = extra["region"]
+                    top = [n for n in top if x0 <= self.nodes[n][0] <= x1 and y0 <= self.nodes[n][1] <= y1]
+                for n in top:
+                    FH[n][0] += extra["push"][0] / len(top); FH[n][1] += extra["push"][1] / len(top)
             for pname, (elems, grain, lvl) in self.plate_elems.items():
                 q = qlev[lvl]
                 if q:
@@ -393,6 +429,9 @@ class Model:
                 if not inn: inn = [min(cand, key=lambda n: (self.nodes[n][0] - x) ** 2 + (self.nodes[n][1] - y) ** 2)]
                 for n in inn: F_[n] += P / len(inn)
             for n, v in sorted(F_.items()): w(f"{n + 1},3,{-v:.6g}\n")
+            for n, (fx, fy) in sorted(FH.items()):
+                if fx: w(f"{n + 1},1,{fx:.6g}\n")
+                if fy: w(f"{n + 1},2,{fy:.6g}\n")
             w("*NODE FILE\nU\n*EL FILE\nS\n*END STEP\n")
         f.close()
         return dict(nodes=len(used), elements=eid, links=len(self.link_sets), pins=len(self.pins), ties=len(self.ties))
@@ -463,6 +502,10 @@ def write_vtu(path, pts, cells, pdata):
                 '</Cells></Piece></UnstructuredGrid></VTKFile>\n')
 
 
+RACK = []
+RACKDIR = []
+
+
 def post(model, frd):
     nodes, elems, steps = read_frd(frd)
     keep = {e: v for e, v in elems.items() if model.einfo.get(e, ("link",))[0] != "link" and len(v[1]) == 8}
@@ -471,11 +514,13 @@ def post(model, frd):
     pts = np.array([nodes[n] for n in ids])
     cells = [[idx[n] for n in con] for _, con in keep.values()]
     # which allowable governs each node: list of (kind, data) from its elements
-    nkind = defaultdict(set)
+    nkind = defaultdict(set); nmem = defaultdict(set)
     for e, (_, con) in keep.items():
         info = model.einfo[e]
         key = ("ply", (info[1], info[2])) if info[0] == "ply" else ("beam", info[1])
-        for n in con: nkind[n].add(key)
+        for n in con:
+            nkind[n].add(key)
+            if info[0] == "beam": nmem[n].add(info[2])
     os.makedirs(OUT, exist_ok=True)
     summary, frames = [], []
     env_u = np.zeros(len(ids))
@@ -507,6 +552,17 @@ def post(model, frd):
         jp = int(np.argmax(np.where(is_ply, util, -1))); jb = int(np.argmax(np.where(~is_ply, util, -1)))
         jd = int(np.argmax(np.where(is_ply, uz, -1)))
         summary.append((case[0], case[4], uz[jd], pts[jd], util[jp], pts[jp], util[jb], pts[jb]))
+        if len(case) > 6:                       # racking: sideways sway of the work top + worst members
+            mw = defaultdict(float)
+            for j, n in enumerate(ids):
+                for mname in nmem[n]: mw[mname] = max(mw[mname], util[j])
+            sway = float(np.max(np.hypot(U[is_ply, 0], U[is_ply, 1]))) if is_ply.any() else 0.0
+            # in-plane vs out-of-plane movement of each leg ladder at its frame level (z -7..0)
+            for lg, ip in (("Leg 1", 1), ("Leg 2", 0)):
+                sel = [j for j, n in enumerate(ids) if any(m.startswith(lg) for m in nmem[n]) and -7.5 <= pts[j][2] <= 0.5]
+                if sel:
+                    RACKDIR.append((case[0], lg, float(np.max(np.abs(U[sel, ip]))), float(np.max(np.abs(U[sel, 1 - ip])))))
+            RACK.append((case[0], sway, sorted(mw.items(), key=lambda kv: -kv[1])[:5]))
         path = os.path.join(OUT, f"case_{k + 1:02d}.vtu")
         write_vtu(path, pts, cells, {"Displacement": U, "Deflection (down, in)": uz, "Utilization": util,
                                      "Strength factor": sf, "von Mises (psi)": vm, "Sxx (psi)": sx, "Syy (psi)": sy,
@@ -548,6 +604,17 @@ def main():
            "Utilization = stress / allowable (plywood 1200 along / 600 across, 2x4 1312 psi; x1.6 for short-duration cases). "
            "Strength factor = 1 / utilization (allowables already carry the code safety margin of about 2).\n\n"
            + "\n".join(rows) + "\n")
+    if RACK:
+        txt += ("\n## Moving the bench (racking)\n\nHorizontal shove spread over the level-1 top (short duration, x1.6). "
+                "Sway = largest sideways movement of the plywood tops. Joints are modelled as in the rest of the FEM "
+                "(face laps rigid, butts pinned), so the ladders' rigid cleat / mount laps carry the racking: see "
+                "docs/structural-analysis.md for the joint check.\n\n| Case | Sway | Worst members |\n|---|---|---|\n")
+        for n, sway, top in RACK:
+            txt += f"| {n} | {sway:.3f}\" | " + ", ".join(f"{m} {u:.0%}" for m, u in top) + " |\n"
+        txt += ("\nLeg ladder movement at frame level (in its own plane = racking; out of plane = the ladder bending "
+                "sideways, i.e. the bench twisting about that leg):\n\n| Case | Ladder | In-plane | Out-of-plane |\n|---|---|---|---|\n")
+        for n, lg, a, b in RACKDIR:
+            txt += f"| {n} | {lg} | {a:.3f}\" | {b:.3f}\" |\n"
     open(os.path.join(OUT, "summary.md"), "w").write(txt)
     json.dump({"frames": [os.path.basename(f) for f in files], "cases": ["Envelope (worst of all cases)"] + [c[0] for c in CASES]},
               open(os.path.join(OUT, "frames.json"), "w"), indent=1)

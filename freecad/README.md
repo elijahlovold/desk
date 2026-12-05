@@ -22,12 +22,29 @@ The macro just runs `freecad/run_all.py`, and it lives in FreeCAD's macro folder
 
 | Step | Where | Command | Output |
 |---|---|---|---|
-| 1. Export | Blender | `exec(open("/home/elovold/projs/resin-table/freecad/blender_export.py").read())` | `freecad/model.json` |
-| 2. Build model | FreeCAD | `exec(open("/home/elovold/dox/projs/resin-table/freecad/build_model.py").read())` | `Table.FCStd` groups + `Parts` sheet |
+| 1. Export | Blender | `exec(open("/home/elovold/repos/bench/freecad/blender_export.py").read())` | `freecad/model.json` |
+| 2. Build model | FreeCAD | `exec(open("/home/elovold/repos/bench/freecad/build_model.py").read())` | `Table.FCStd` groups + `Parts` sheet |
 | 3. FEM geometry | FreeCAD | `exec(open(".../freecad/fem_export.py").read())` | `freecad/fem/geometry.json` |
 | 4. Solve | shell | `cd freecad && uv run fem_run.py` (~40 s) | `freecad/fem/results/` (`summary.md`, VTU frames) |
 | 5. Load results | FreeCAD | `exec(open(".../freecad/fem_load.py").read())` | "FEM results" group in `Table.FCStd` |
 | 6. Drawings | FreeCAD | `exec(open(".../freecad/drawings.py").read())` | TechDraw pages + `docs/drawings/*.pdf` |
+
+## Variants (`variants.py`)
+
+A variant is a version of the design that is **generated** from the base model, never edited by hand. Edit the main
+Blender scene only. Every Blender export then regenerates each variant, so the variants can't drift from the base design.
+
+- **`planed`:** every 2x4 planed to 1¼ × 3¼, the 4x4 post to 3¼ × 3¼, and the 2x8 rip parts to 1¼ thick. The
+  footprint and both top heights stay fixed. Per axis, every face coordinate is re-solved: section bands get the
+  planed size, faces that touch keep touching, and long members take up the difference. Angled parts are rebuilt with
+  exact 45° / 15° cuts at the planed width.
+- **Outputs:**
+  - `freecad/model_planed.json`, plus a check report in `freecad/variants_planed_report.md`;
+  - the Blender scene "Planed (generated)", rebuilt on every export (look, don't edit);
+  - `Table-planed.FCStd`, `freecad/fem/results-planed/` and `docs/drawings/work-bench-drawings-planed.pdf`.
+- `run_all.py` builds the base and every variant. Set `VARIANTS = [""]` for the base only. In a shell:
+  `BENCH_VARIANT=planed uv run fem_run.py`.
+- To add a variant, add an entry to `VARIANTS` in `variants.py`.
 
 ## Model (`build_model.py`)
 
@@ -69,6 +86,6 @@ Results are in the "FEM results" group in the tree.
 
 ## Drawings (`drawings.py`)
 
-There are 8 pages on ANSI B: assembly, Frame 1 plan, Frame 2 plan, legs, shaped parts, plywood panels, the cut list with board nesting, and the accessory desk mount. They are exported as one PDF, `docs/drawings/work-bench-drawings.pdf`.
+There are 10 pages on ANSI B: assembly, Frame 1 plan, Frame 2 plan, legs, corner post, accessory desk mount, shaped parts (angles and edge lengths only), plywood panels, the cut list with board nesting, and the bill of materials (lumber, bolts, hangers, screws). Every wooden part has one letter used on every sheet and in the cut list. They are exported as one PDF, `docs/drawings/work-bench-drawings.pdf`.
 
 Dimension text is written as fractions when the page is generated. Re-run the script after any change.

@@ -5,18 +5,20 @@ Creates (replacing earlier ones) in group "FEM results":
   * "FEM load cases"             - one frame per load case (pick it in the pipeline's Frame property)
       + "Deformed shape (x30)"   - warp filter, exaggerates the deflection 30x
 Colours show Utilization (stress / allowable): blue = idle, red = 1.0 = at the allowable.
-Run:  exec(open("/home/elovold/dox/projs/resin-table/freecad/fem_load.py").read())
+Run:  exec(open("/home/elovold/repos/bench/freecad/fem_load.py").read())
 """
 import json, os
 import FreeCAD as App
 import ObjectsFem
 
-R = "/home/elovold/dox/projs/resin-table/freecad/fem/results"
+VARIANT = globals().get("VARIANT") or os.environ.get("BENCH_VARIANT", "")   # "" = base model, "planed" = freecad/variants.py
+SUF = f"-{VARIANT}" if VARIANT else ""
+R = f"/home/elovold/repos/bench/freecad/fem/results{SUF}"
 WARP = 30
 
 
 def doc():
-    return [d for d in App.listDocuments().values() if d.FileName.endswith("Table.FCStd")][0]
+    return [d for d in App.listDocuments().values() if d.FileName.endswith(f"Table{SUF}.FCStd")][0]
 
 
 def style(o, field="Utilization"):

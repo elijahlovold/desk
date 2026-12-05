@@ -7,13 +7,8 @@ pin       Acc Mount Outer Upright  ->  Acc Mount Outer Arm
 pin       Corner Cleat L1 Back  ->  Corner Cleat L1 Outer
 pin       Corner Truss X Horizontal  ->  Corner Post
 pin       Corner Truss Y Horizontal  ->  Corner Post
-pin       Frame 1 Back Rail  ->  Frame 1 Leg 1 Mount
-pin       Frame 1 Back Rail Sister  ->  Frame 1 Leg 1 Mount
 pin       Frame 1 Outer Rail Y  ->  Frame 1 Back Rail
-pin       Frame 1 Outer Rail Y  ->  Frame 1 Leg 2 Mount
-pin       Frame 2 Back Rail  ->  Frame 2 Leg 1 Mount
 pin       Frame 2 Outer Rail Y  ->  Frame 2 Back Rail
-pin       Frame 2 Outer Rail Y  ->  Frame 2 Leg 2 Mount
 pin       Leg 1 Lower Stretcher  ->  Leg 1 Back Post
 pin       Leg 1 Lower Stretcher  ->  Leg 1 Front Post
 pin       Leg 1 Shelf Stretcher  ->  Leg 1 Back Post

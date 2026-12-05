@@ -1,0 +1,84 @@
+collinear Corner Truss X Horizontal  ->  Frame 1 Back Rail Sister
+pin       Acc Mount Inner Arm  ->  Acc Mount Desk Apron
+pin       Acc Mount Inner Upright  ->  Acc Mount Inner Arm
+pin       Acc Mount Outer Arm  ->  Acc Mount Desk Apron
+pin       Acc Mount Outer Arm  ->  Leg 2 Outer Post
+pin       Acc Mount Outer Upright  ->  Acc Mount Outer Arm
+pin       Corner Cleat L1 Back  ->  Corner Cleat L1 Outer
+pin       Corner Truss X Horizontal  ->  Corner Post
+pin       Corner Truss Y Horizontal  ->  Corner Post
+pin       Frame 1 Back Rail  ->  Frame 1 Leg 1 Mount
+pin       Frame 1 Back Rail Sister  ->  Frame 1 Leg 1 Mount
+pin       Frame 1 Outer Rail Y  ->  Frame 1 Back Rail
+pin       Frame 1 Outer Rail Y  ->  Frame 1 Leg 2 Mount
+pin       Frame 2 Back Rail  ->  Frame 2 Leg 1 Mount
+pin       Frame 2 Outer Rail Y  ->  Frame 2 Back Rail
+pin       Frame 2 Outer Rail Y  ->  Frame 2 Leg 2 Mount
+pin       Leg 1 Lower Stretcher  ->  Leg 1 Back Post
+pin       Leg 1 Lower Stretcher  ->  Leg 1 Front Post
+pin       Leg 1 Shelf Stretcher  ->  Leg 1 Back Post
+pin       Leg 1 Upper Stretcher  ->  Leg 1 Back Post
+pin       Leg 1 Upper Stretcher  ->  Leg 1 Front Post
+pin       Leg 2 Lower Stretcher  ->  Leg 2 Inner Post
+pin       Leg 2 Lower Stretcher  ->  Leg 2 Outer Post
+pin       Leg 2 Shelf Stretcher  ->  Leg 2 Outer Post
+pin       Leg 2 Upper Stretcher  ->  Leg 2 Inner Post
+pin       Leg 2 Upper Stretcher  ->  Leg 2 Outer Post
+rigid     Acc Mount Inner Arm  ->  Acc Mount Inner Brace
+rigid     Acc Mount Inner Brace  ->  Acc Mount Inner Upright
+rigid     Acc Mount Outer Arm  ->  Acc Mount Outer Brace
+rigid     Acc Mount Outer Brace  ->  Acc Mount Outer Upright
+rigid     Corner Cleat L1 Back  ->  Corner Post
+rigid     Corner Cleat L1 Back  ->  Corner Truss X Brace
+rigid     Corner Cleat L1 Back  ->  Frame 1 Back Rail
+rigid     Corner Cleat L1 Outer  ->  Corner Post
+rigid     Corner Cleat L1 Outer  ->  Corner Truss Y Brace
+rigid     Corner Cleat L1 Outer  ->  Frame 1 Back Rail
+rigid     Corner Cleat L1 Outer  ->  Frame 1 Outer Rail Y
+rigid     Corner Post  ->  Corner Truss X Brace
+rigid     Corner Post  ->  Corner Truss Y Brace
+rigid     Corner Post  ->  Frame 1 Back Rail
+rigid     Corner Post  ->  Frame 1 Outer Rail Y
+rigid     Corner Post  ->  Frame 2 Back Rail
+rigid     Corner Post  ->  Frame 2 Outer Rail Y
+rigid     Corner Truss X Brace  ->  Corner Truss X Horizontal
+rigid     Corner Truss X Horizontal  ->  Frame 1 Back Rail
+rigid     Corner Truss Y Brace  ->  Corner Truss Y Horizontal
+rigid     Corner Truss Y Horizontal  ->  Frame 1 Outer Rail Y
+rigid     Frame 1 Back Rail  ->  Frame 1 Back Rail Sister
+rigid     Frame 1 Inner Rail Y  ->  Frame 1 Inner Rail Y Sister
+rigid     Frame 1 Leg 1 Mount  ->  Leg 1 Back Post
+rigid     Frame 1 Leg 1 Mount  ->  Leg 1 Cleat L1
+rigid     Frame 1 Leg 1 Mount  ->  Leg 1 Front Post
+rigid     Frame 1 Leg 1 Mount  ->  Leg 1 Upper Stretcher
+rigid     Frame 1 Leg 2 Mount  ->  Leg 2 Cleat L1
+rigid     Frame 1 Leg 2 Mount  ->  Leg 2 Inner Post
+rigid     Frame 1 Leg 2 Mount  ->  Leg 2 Outer Post
+rigid     Frame 1 Leg 2 Mount  ->  Leg 2 Upper Stretcher
+rigid     Frame 2 Inner Rail Y  ->  Frame 2 Seam Cleat
+rigid     Frame 2 Leg 1 Mount  ->  Leg 1 Back Post
+rigid     Frame 2 Leg 1 Mount  ->  Leg 1 Cleat L2
+rigid     Frame 2 Leg 1 Mount  ->  Leg 1 Shelf Brace
+rigid     Frame 2 Leg 1 Mount  ->  Leg 1 Shelf Stretcher
+rigid     Frame 2 Leg 2 Mount  ->  Leg 2 Cleat L2
+rigid     Frame 2 Leg 2 Mount  ->  Leg 2 Outer Post
+rigid     Frame 2 Leg 2 Mount  ->  Leg 2 Shelf Brace
+rigid     Frame 2 Leg 2 Mount  ->  Leg 2 Shelf Stretcher
+rigid     Leg 1 Back Post  ->  Leg 1 Cleat L1
+rigid     Leg 1 Back Post  ->  Leg 1 Cleat L2
+rigid     Leg 1 Back Post  ->  Leg 1 Shelf Brace
+rigid     Leg 1 Cleat L1  ->  Leg 1 Front Post
+rigid     Leg 1 Cleat L2  ->  Leg 1 Shelf Brace
+rigid     Leg 1 Diagonal  ->  Leg 1 Front Post
+rigid     Leg 1 Diagonal  ->  Leg 1 Upper Stretcher
+rigid     Leg 1 Shelf Brace  ->  Leg 1 Shelf Stretcher
+rigid     Leg 2 Cleat L1  ->  Leg 2 Inner Post
+rigid     Leg 2 Cleat L1  ->  Leg 2 Outer Post
+rigid     Leg 2 Cleat L2  ->  Leg 2 Outer Post
+rigid     Leg 2 Cleat L2  ->  Leg 2 Shelf Brace
+rigid     Leg 2 Diagonal  ->  Leg 2 Inner Post
+rigid     Leg 2 Diagonal  ->  Leg 2 Upper Stretcher
+rigid     Leg 2 Inner Post  ->  Acc Mount Inner Upright
+rigid     Leg 2 Outer Post  ->  Acc Mount Outer Upright
+rigid     Leg 2 Outer Post  ->  Leg 2 Shelf Brace
+rigid     Leg 2 Shelf Brace  ->  Leg 2 Shelf Stretcher

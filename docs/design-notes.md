@@ -26,10 +26,29 @@ its keyframes were removed. The two cameras and the floor are kept in the Animat
 
 | Assembly | Parts | Joined |
 |---|---|---|
-| Frame 1 (level 1) | Back Rail 87 + Back Rail Sister 69 ¾ (to x 42.75), Outer Rail Y 55½, Inner Rail Y 54 + **Inner Rail Y Sister 54**, Front Rail 57, Center Rail X 57, Wing B Joists **3** × 25½ + **Wing B Brace 13½** (along y at x 45, Joist 1 → Joist 3), Leg 1 Mount 30, Leg 2 Mount 30, 3/4" ply top in 3 pieces (one sheet) | glued corners, hangers, ply screwed on |
-| Frame 2 (level 2) | Back Rail 87, Outer Rail Y 55½, Inner Rail Y 55½, Front Rail 72, Leg 1 Mount 15, Leg 2 Mount 15, Seam Cleat 8, 3/4" ply shelf (2 strips) | same |
+| Frame 1 (level 1) | Back Rail 86 + Back Rail Sister 68 ¾ (to x 41.75), Outer Rail Y 54½, Inner Rail Y 53 + **Inner Rail Y Sister 53**, Front Rail 58, Center Rail X 58, Wing B Joists **3** × 23½ + **Wing B Brace 13½** (along y at x 45, Joist 1 → Joist 3), Leg 1 Mount 30, Leg 2 Mount 30, 3/4" ply top in 3 pieces (one sheet) | glued corners, hangers, ply screwed on |
+| Frame 2 (level 2) | Back Rail 86, Outer Rail Y 54½, Inner Rail Y 54½, Front Rail 73, Leg 1 Mount 15, Leg 2 Mount 15, Seam Block 7 (4x4 offcut), 3/4" ply shelf (2 strips) | same |
 | Leg 1, Leg 2 | full-height post 58¼, short post 27, upper stretcher 23, lower stretcher 23 (center 7" off the floor), shelf stretcher 11½, 45° shelf brace, **bearing cleats 30 (L1) + 15 (L2)** | glued ladders; frame sits on the cleats and **bolts** to them, 4 bolts at L1, 2 at L2 |
 | Corner Post | **one 4x4 × 57¾** (floor, through a hole in the L1 ply, to ½" under the L2 ply), 2 bolted L1 cleats, 2 inside 45° knee braces | everything bolts; no glue between assemblies |
+
+### Rev 4h changes (hangers everywhere: rails inset 1")
+
+- **Every rail that ends at the edge of a carrying board now stops 1" short of that board's end**, so a standard face-mount
+  hanger's flange (0.96" past the joist face) fits on the carrier. The plywood overhangs the frames by 1" along those edges.
+  Leg mounts, legs, plywood footprint and heights don't move.
+  - Back rails (both levels) and the L1 back sister move in 1" (y 12.5..14 / 11..12.5); the back rails end at x 59.
+  - Outer rails Y (both levels) move in 1" (x 57.5..59). L1 inner Y + sister move east 1" (x 31..34), L2 inner Y to x 46..47.5.
+  - The front rails and center rail X grow 1" to reach the inner Y; the wing B joists shrink to 23½ (x 34..57.5).
+  - Wing B Joist 2 moves 1" toward the front (y −6.25..−4.75), to keep its outer hanger clear of the truss Y.
+  - The corner post assembly (post, cleats, trusses, its 10 bolts) moves (−1, −1), and so does the hole in 1A.
+  - The L2 seam cleat becomes a **7" block of the 4x4 corner-post offcut** (x 42.5..46, y 3⅝..10⅝) on the inner Y's west
+    face. The inner Y moved to x 46, so a 2x4 cleat there would give 2A only ½" of bearing (FEM: 2A end at 91%). The block
+    gives 2A 2½" and 2B 1". It's 1" shorter than the old cleat to clear the moved back hanger. Screw it from the inner Y's
+    east face (3 × #10 × 3", glue).
+- **Hangers:** the 4 concealed-flange hangers become face-mount, and 4 new ones replace butt corners (L1 back rail + sister →
+  Leg 1 mount, double; L2 back rail → Leg 1 mount; outer rail → Leg 2 mount at both levels). 22 face-mount hangers in total.
+- **Still a butt joint:** back rail / outer rail at the corner post. The post fills that inside corner, so no hanger fits; the
+  post assembly's bolts into both rails carry it.
 
 ### Rev 4g changes (1B brace)
 
@@ -161,9 +180,8 @@ its keyframes were removed. The two cameras and the floor are kept in the Animat
 
 | Joint type | Where | Method |
 |---|---|---|
-| Frame corners | back rail / Leg 1 mount, back rail / outer rail, outer rail / Leg 2 mount (both levels) | end half-lap, glue + 2 screws |
-| Face-mount hangers (14) | L1: front rail → inner Y, center X → Leg 1 mount, center X → inner Y, inner Y + inner Y sister → back sister (**double, 3⅛" seat**), joists 1, 2 and 3 → inner Y sister and → outer rail, Wing B brace → joists 1 and 3. L2: front → inner Y, inner Y → back rail | LUS24 class, maker's fasteners |
-| Concealed-flange hangers (4) | L1/L2 front → Leg 1 mount; L2 inner Y → Leg 2 mount; L1 inner Y + sister → Leg 2 mount (**double**) | |
+| Frame corner | back rail / outer rail at the corner post (both levels): the only joint without a hanger, because the post assembly fills that inside corner | butt, glue + 2 screws; the post assembly bolts tie it |
+| Face-mount hangers (22) | L1: front rail → inner Y and → Leg 1 mount, center X → inner Y and → Leg 1 mount, back rail + sister → Leg 1 mount (**double**), inner Y + sister → back sister (**double**) and → Leg 2 mount (**double**), outer rail → Leg 2 mount, joists 1, 2 and 3 → inner Y sister and → outer rail, Wing B brace → joists 1 and 3. L2: front → inner Y and → Leg 1 mount, back rail → Leg 1 mount, inner Y → back rail and → Leg 2 mount, outer rail → Leg 2 mount | LUS24 class (doubles LUS24-2, 3⅛" seat), maker's fasteners |
 | Sisters | glued and screwed to the inner Y rail / back rail | glue + 3" screws every 8" |
 | Legs to frame | frame mount sits on a 2x4 cleat glued + screwed to the ladder's inner face; bolted face-to-face through the stretcher | 3/8"-16 × 3" bolts into tee-nuts on the mount's inner face, **match-drilled 25/64"**. Leg 1 L1 at y −9.75, −3.25, 3.25, 9.75; Leg 2 L1 at x 35, 41.75, 48.25, 55 (z −1.75). Leg 1 L2 at y 4.5, 9.5; Leg 2 L2 at x 49, 54.5 (z 29.5). Bolts stay off the posts because the rail ends land there. |
 | Plywood to frame | every rail it crosses | #8 × 1¼" screws at 8" (edges) / 12" (field) |
@@ -222,7 +240,7 @@ stand the bench up, then fit the legs.
 | **1A** | 90 × 30 | x −30..60, y −15..15 | notch 1½ × 3½ at Leg 1's back post (x −30..−28.5, y 11.5..15); 3⅝" square hole for the corner post (x 54.94..58.56, y 9.94..13.56: 1 7/16 in from the right end and the back edge) | along x |
 | **1B** | 30 × 15 | x 30..60, y −30..−15 | none | along x |
 | **1C** | 30 × 15 | x 30..60, y −45..−30 | notch 3½ × 1½ at Leg 2's outer post (x 56.5..60, y −45..−43.5) | along x |
-| **2A** | 75 × 15 | x −30..45, y 0..15 | none; the end rests on the 8" seam cleat | along x |
+| **2A** | 75 × 15 | x −30..45, y 0..15 | none; the end rests on the 7" seam block | along x |
 | **2B** | 60 × 15 | x 45..60, y −45..15 | none | along y |
 
 - **Sheet 1 (level 1):**
@@ -237,7 +255,7 @@ stand the bench up, then fit the legs.
 - **Seams:**
   - 1A/1B at y −15, over Joist 3.
   - 1B/1C at y −30, over Joist 1.
-  - 2A/2B butt at x 45: 2B on the L2 inner Y, 2A's end on the seam cleat.
+  - 2A/2B butt at x 45: 2B on the L2 inner Y, 2A's end on the seam block (4x4 offcut).
   - Every panel edge bears ¾" or more on a joist, rail or cleat. Screw both sides of every seam at 6".
 
 ## Feet
@@ -248,27 +266,32 @@ Use levelers in all 5 floor posts: a 3/8"-16 threaded insert plus a rubber-padde
 
 | Qty | Length | Part |
 |---|---|---|
-| 2 | 87 | Frame 1 and Frame 2 Back Rail |
-| 1 | 69 ¾ | Frame 1 Back Rail Sister |
-| 1 | 72 | Frame 2 Front Rail |
+| 2 | 86 | Frame 1 and Frame 2 Back Rail |
+| 1 | 68 ¾ | Frame 1 Back Rail Sister |
+| 1 | 73 | Frame 2 Front Rail |
 | 2 | 58¼ | Leg 1 Back Post, Leg 2 Outer Post |
-| 2 | 57 | Frame 1 Front Rail, Frame 1 Center Rail X |
-| 3 | 55½ | Frame 1 Outer Rail Y, Frame 2 Outer Rail Y, Frame 2 Inner Rail Y |
-| 2 | 54 | Frame 1 Inner Rail Y + Inner Rail Y Sister |
-| 3 | 25½ | Frame 1 Wing B Joists 1–3 |
+| 2 | 58 | Frame 1 Front Rail, Frame 1 Center Rail X |
+| 3 | 54½ | Frame 1 Outer Rail Y, Frame 2 Outer Rail Y, Frame 2 Inner Rail Y |
+| 2 | 53 | Frame 1 Inner Rail Y + Inner Rail Y Sister |
+| 3 | 23½ | Frame 1 Wing B Joists 1–3 |
 | 1 | 13½ | Frame 1 Wing B Brace (from offcut) |
 | 2 | 27 | Leg 1 Front Post, Leg 2 Inner Post |
 | 4 | 23 | Leg 1/2 Upper and Lower Stretchers |
 | 2 | 11½ | Leg 1/2 Shelf Stretchers |
-| 1 | 8 | Frame 2 Seam Cleat (from offcut) |
+| 1 | 7 | Frame 2 Seam Cleat (4x4, from the corner-post offcut) |
 | 2 | 15 5/8 LP | Leg 1/2 Shelf Braces |
 | 2 | 12 ¼ | Corner truss horizontal legs |
 | 2 | 17 5/16 LP | Corner truss braces (level / plumb cuts) |
 | 1 | 17 ¼ LP | Corner cleat, outer (45° front end) |
 | 1 | 15 ¾ LP | Corner cleat, back (45° front end) |
+| 1 | 41 3/16 | Accessory desk inner upright |
+| 1 | 14 3/16 | Accessory desk outer upright |
+| 2 | 18 5/16 | Accessory desk arms |
+| 2 | 15 9/16 LP | Accessory desk braces (45° both long edges, 3½ wide) |
 
-These nest into 13 × 8' 2x4, so **buy 14–15**. Also **1 × 2x8 × 8'** (below), **1 × 4x4 × 8'** (57¾ corner post) and
-**2 sheets of 3/4" plywood** (one per level, see Plywood tops).
+Bench alone: 34 pieces, 1199¼" (100 ft). With the accessory desk: 40 pieces, 1322⅜" (110 ft), which nest into 15 × 8' 2x4
+with a ⅛" kerf per piece (sheet 07), so **buy 16–17**. Also **1 × 2x8 × 8'** (below), **1 × 4x4 × 8'** (57¾ corner post + 7 seam block),
+**30" of 1x2** (desk apron) and **2 sheets of 3/4" plywood** (one per level, see Plywood tops).
 
 ### Leg mounts and cleats from one 2x8
 
@@ -318,11 +341,9 @@ To take the bench apart, remove: 12 leg bolts, then the 10 post-assembly bolts (
 | Qty | Item | Use |
 |---|---|---|
 | ~14 | #10 × 3" structural screw | post assembly glue-up |
-| 13 | face-mount 2x4 joist hanger (LUS24 class) | |
-| 1 | double 2x4 face-mount hanger (3⅛" seat, LUS24-2 class) | inner Y + sister → back sister |
-| 3 | concealed-flange 2x4 hanger | flush-end T joints |
-| 1 | double concealed-flange 2x4 hanger | L1 inner Y + sister → Leg 2 mount |
+| 19 | face-mount 2x4 joist hanger (LUS24 class) | |
+| 3 | double 2x4 face-mount hanger (3⅛" seat, LUS24-2 class) | L1 inner Y + sister → back sister and → Leg 2 mount; L1 back rail + sister → Leg 1 mount |
 | 16 | #10 × 3" structural screw | leg bearing cleats → ladder (with glue) |
-| 3 | #10 × 3" structural screw | L2 seam cleat → inner Y (with glue) |
+| 3 | #10 × 3" structural screw | inner Y → L2 seam block, driven from the inner Y's east face (with glue) |
 | ~120 | #8 × 1¼" screw | plywood → frames |
 | 5 | 3/8"-16 threaded insert + rubber leveling foot | feet (the only inserts, for leveler adjustment) |

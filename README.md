@@ -32,7 +32,7 @@ already sit about 2× below the breaking strength.
 | Plywood 1C (centre) | 250 lb | 68% |
 | Plywood 1A (wing-B corner) | 250 lb at (45, 0) | 63% |
 | Plywood 1B | 250 lb in either bay (Wing B Brace added in rev 4g; it was 93%) | 60% |
-| Plywood 2A (over the Leg 1 mount) | 30 psf on both levels | 50% |
+| Plywood 2A (over the Leg 1 mount) | 30 psf on both levels | 51% |
 | Leg 1 Back Post (at level 1) | 30 psf on both levels | 46% |
 | Kneeling (worst) | 400 lb in the wing-B field | 46% |
 
@@ -54,7 +54,7 @@ edge (short duration).
 |---|---|
 | `wood-work-bench.blend` | Blender prototype (source of truth for geometry) |
 | `Table.FCStd` | FreeCAD parametric model, FEM results, drawings |
-| `docs/drawings/work-bench-drawings.pdf` | Shop drawings + cut list (8 sheets) |
+| `docs/drawings/work-bench-drawings.pdf` | Shop drawings + cut list (10 sheets) |
 | `freecad/` | Blender → FreeCAD → FEM → drawings pipeline; run it yourself with the FreeCAD macro ([README](freecad/README.md)) |
 | `freecad/fem/results/summary.md` | Per-case FEM results |
 | `docs/design-notes.md` | Design, cut list, hardware |

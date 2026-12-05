@@ -9,14 +9,16 @@ Reads freecad/model.json (written by blender_export.py) and creates or updates T
 Objects are matched by Label, so re-running updates in place; parts gone from Blender are removed.
 
 Run (FreeCAD MCP bridge or the Python console):
-    exec(open("/home/elovold/dox/projs/resin-table/freecad/build_model.py").read())
+    exec(open("/home/elovold/repos/bench/freecad/build_model.py").read())
 """
-import json, os
+import json, math, os, re
 import FreeCAD as App
 import Part, Mesh, Draft
 
-PROJ = "/home/elovold/dox/projs/resin-table"
-FCSTD = os.path.join(PROJ, "Table.FCStd")
+PROJ = "/home/elovold/repos/bench"
+VARIANT = globals().get("VARIANT") or os.environ.get("BENCH_VARIANT", "")   # "" = base model, "planed" = freecad/variants.py
+SUF = f"-{VARIANT}" if VARIANT else ""
+FCSTD = os.path.join(PROJ, f"Table{SUF}.FCStd")
 V = App.Vector
 IN = 25.4
 GROUPS = {"frame1": "Frame 1", "frame2": "Frame 2", "leg1": "Leg 1", "leg2": "Leg 2", "corner": "Corner Assembly",
@@ -29,7 +31,7 @@ def get_doc():
     for d in App.listDocuments().values():
         if os.path.realpath(d.FileName or "") == os.path.realpath(FCSTD):
             return d
-    return App.openDocument(FCSTD) if os.path.exists(FCSTD) else App.newDocument("Table")
+    return App.openDocument(FCSTD) if os.path.exists(FCSTD) else App.newDocument("Table" + SUF.replace("-", "_"))
 
 
 def stock(p):
@@ -40,7 +42,18 @@ def stock(p):
     if p["kind"] == "box" and dims[:2] == [0.75, 1.5]: return "1x2", dims[2], None
     if p["kind"] == "box" and dims[:2] == [1.5, 3.5]: return "2x4", dims[2], None
     if p["kind"] == "box" and dims[:2] == [3.5, 3.5]: return "4x4", dims[2], None
-    return "2x4 (shaped)", dims[2], None
+    if p["kind"] == "box" and dims[:2] == [1.25, 3.25]: return "2x4 planed", dims[2], None
+    if p["kind"] == "box" and dims[:2] == [3.25, 3.25]: return "4x4 planed", dims[2], None
+    # Cut length of a shaped part = the length of board it uses: its longest edge (the long point of an angled brace),
+    # not the bounding box, which is short by up to 1/cos(45) on a 45-degree brace.
+    cut = dims[2]
+    if p["kind"] == "prism":
+        edges = [math.dist(a, b) for loop in p["loops"] for a, b in zip(loop, loop[1:] + loop[:1])]
+        cut = round(max([p["hi"] - p["lo"]] + edges), 3)
+    # French-cleat mounts and leg cleats are mating pairs ripped at 15 degrees from one 2x8 (docs/design-notes.md).
+    if re.search(r"Leg \d (Mount|Cleat L\d)$", p["name"]):
+        return "2x8 (ripped 15°)" + (" planed" if VARIANT else ""), cut, None
+    return "2x4 (shaped)" + (" planed" if VARIANT else ""), cut, None
 
 
 def group(doc, label, parent=None):
@@ -65,8 +78,12 @@ def set_color(o, rgb):
 
 
 def build():
-    m = json.load(open(os.path.join(PROJ, "freecad", "model.json")))
+    m = json.load(open(os.path.join(PROJ, "freecad", f"model_{VARIANT}.json" if VARIANT else "model.json")))
     doc = get_doc()
+    App.setActiveDocument(doc.Name)          # Draft.make_wire builds in the active document; another variant may be active
+    if App.GuiUp:
+        import FreeCADGui
+        FreeCADGui.ActiveDocument = FreeCADGui.getDocument(doc.Name)
     if "UnitSystem" in doc.PropertiesList:
         doc.UnitSystem = "Imperial decimal (in, lb)"
     model = group(doc, "Model")
@@ -143,7 +160,12 @@ def make_prism(doc, p, o, row):
     if o is not None:                       # rebuild the profile; keep the object
         old_face = o.Base
         o.Base = None
-        remove(doc, old_face)
+        srcs = list(getattr(old_face, "Sources", None) or []) if old_face is not None else []
+        if old_face is not None: remove(doc, old_face)
+        for w in srcs:                      # the Draft wires (Part::FeaturePython in FreeCAD 1.1) that remove() misses
+            if doc.getObject(w.Name) is not None and not w.InList: doc.removeObject(w.Name)
+    for w in [x for x in doc.Objects if x.Label.startswith(p["name"] + " profile ") and not x.InList]:
+        doc.removeObject(w.Name)            # orphans left by earlier runs
     wires = []
     for k, lp in enumerate(p["loops"]):
         w = Draft.make_wire([P3(*q) for q in lp], closed=True, face=False)
@@ -164,7 +186,13 @@ def make_prism(doc, p, o, row):
 
 def make_poly(doc, p, o):
     vs = [V(*v) * IN for v in p["verts"]]
-    faces = [Part.Face(Part.makePolygon([vs[i] for i in f] + [vs[f[0]]])) for f in p["faces"]]
+    faces = []
+    for f in p["faces"]:
+        try:
+            faces.append(Part.Face(Part.makePolygon([vs[i] for i in f] + [vs[f[0]]])))
+        except Part.OCCError:              # not planar (a variant's re-fit can warp a bevel slightly): split into triangles
+            for k in range(1, len(f) - 1):
+                faces.append(Part.Face(Part.makePolygon([vs[f[0]], vs[f[k]], vs[f[k + 1]], vs[f[0]]])))
     solid = Part.Solid(Part.Shell(faces)).removeSplitter()
     if o is None:
         o = doc.addObject("Part::Feature", "Solid")

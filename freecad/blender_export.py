@@ -4,13 +4,13 @@ Writes freecad/model.json: every wooden part as an axis-aligned box or a straigh
 extrusion axis), plus the hardware as plain meshes. Units: inches (the .blend stores metres).
 
 Run from the Blender MCP bridge or Blender's text editor:
-    exec(open("/home/elovold/projs/resin-table/freecad/blender_export.py").read())
+    exec(open("/home/elovold/repos/bench/freecad/blender_export.py").read())
 """
 import json, os
 import bpy, bmesh
 
 I = 0.0254
-PROJ = "/home/elovold/projs/resin-table"
+PROJ = "/home/elovold/repos/bench"
 WOOD = {"Frame 1": "frame1", "Frame 2": "frame2", "Leg 1": "leg1", "Leg 2": "leg2", "Corner Post": "corner"}
 HW = {"HW Bolts": "bolt", "HW Hangers": "hanger", "HW Nuts Washers Inserts": "nut"}
 TOPS = {"Table 1 A", "Table 1 B", "Table 1 C", "Table 2 A", "Table 2 B", "Accessory Desk"}
@@ -109,3 +109,7 @@ def export():
 
 
 result = export()
+# variants (freecad/variants.py) are derived from the export: refresh them and their Blender scenes
+_vns = {"__name__": "__blender_export__"}
+exec(open(os.path.join(PROJ, "freecad", "blender_variants.py")).read(), _vns)
+result["variants"] = _vns["result"]

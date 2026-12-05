@@ -15,7 +15,7 @@ L1 = [  # name, polygon in sheet coords, label, plan position
     ("1C arm front", [(0, 30 + K), (26.5, 30 + K), (26.5, 31.5 + K), (30, 31.5 + K), (30, 45 + K), (0, 45 + K)], "1C  30 x 15\ny -45..-30\nnotch 3½ x 1½ (Leg 2 post)"),
     ("1B arm rear", [(30 + K, 30 + K), (60 + K, 30 + K), (60 + K, 45 + K), (30 + K, 45 + K)], "1B  30 x 15\ny -30..-15"),
 ]
-HOLE = (90 - 5.0625, 30 - 5.0625, 3.625)   # u0, v0, size: 1-7/16 from the end and back edges
+HOLE = (90 - 6.0625, 30 - 6.0625, 3.625)   # u0, v0, size: 2-7/16 from the end and back edges (rev 4h: post moved in 1")
 L2 = [
     ("2A strip", [(0, 0), (75, 0), (75, 15), (0, 15)], "2A  75 x 15   x -30..45, y 0..15"),
     ("2B arm", [(0, 15 + K), (60, 15 + K), (60, 30 + K), (0.75, 30 + K), (0.75, 30 + K - 15 + 15), (0, 30 + K)], ""),
