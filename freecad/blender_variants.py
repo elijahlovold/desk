@@ -90,7 +90,7 @@ def build_scene(variant):
 
 def run():
     out = {}
-    for v in ns["VARIANTS"]:
+    for v in ns["REGULAR"]:
         out[v] = ns["derive"](v)
         out[v]["blender"] = build_scene(v)
     return out

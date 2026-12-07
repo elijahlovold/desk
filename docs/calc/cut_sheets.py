@@ -1,7 +1,7 @@
 # /// script
 # dependencies = ["matplotlib"]
 # ///
-"""Cutting diagrams for the two 4x8 sheets (rev 4e). One sheet per level (different materials).
+"""Cutting diagrams for the two 4x8 sheets (rev 5: measured lumber, 2x4 1 11/32 x 3 3/8, 4x4 3 3/8). One sheet per level (different materials).
 1/8" kerf, face grain along the 96" length. Writes ../../renders/cut_sheets.png. Run: uv run cut_sheets.py"""
 import matplotlib
 matplotlib.use("Agg")
@@ -11,11 +11,11 @@ from matplotlib.patches import Polygon, Rectangle
 K = 0.125
 # sheet coords: u along the 96" length (grain), v across the 48" width
 L1 = [  # name, polygon in sheet coords, label, plan position
-    ("1A main", [(0, 0), (90, 0), (90, 30), (1.5, 30), (1.5, 26.5), (0, 26.5)], "1A  90 x 30\nx -30..60, y -15..15\nnotch 1½ x 3½ (Leg 1 back post)\n3⅝ sq hole (corner post)"),
-    ("1C arm front", [(0, 30 + K), (26.5, 30 + K), (26.5, 31.5 + K), (30, 31.5 + K), (30, 45 + K), (0, 45 + K)], "1C  30 x 15\ny -45..-30\nnotch 3½ x 1½ (Leg 2 post)"),
+    ("1A main", [(0, 0), (90, 0), (90, 30), (43 / 32, 30), (43 / 32, 26.625), (0, 26.625)], "1A  90 x 30\nx -30..60, y -15..15\nnotch 1 11/32 x 3⅜ (Leg 1 back post)\n3½ sq hole (corner post)"),
+    ("1C arm front", [(0, 30 + K), (26.625, 30 + K), (26.625, 30 + 43 / 32 + K), (30, 30 + 43 / 32 + K), (30, 45 + K), (0, 45 + K)], "1C  30 x 15\ny -45..-30\nnotch 3⅜ x 1 11/32 (Leg 2 post)"),
     ("1B arm rear", [(30 + K, 30 + K), (60 + K, 30 + K), (60 + K, 45 + K), (30 + K, 45 + K)], "1B  30 x 15\ny -30..-15"),
 ]
-HOLE = (90 - 6.0625, 30 - 6.0625, 3.625)   # u0, v0, size: 2-7/16 from the end and back edges (rev 4h: post moved in 1")
+HOLE = (90 - 2.3125 - 3.5, 30 - 2.25 - 3.5, 3.5)   # u0, v0, size: 2 5/16 from the end, 2 1/4 from the back edge (rev 5)
 L2 = [
     ("2A strip", [(0, 0), (75, 0), (75, 15), (0, 15)], "2A  75 x 15   x -30..45, y 0..15"),
     ("2B arm", [(0, 15 + K), (60, 15 + K), (60, 30 + K), (0.75, 30 + K), (0.75, 30 + K - 15 + 15), (0, 30 + K)], ""),
@@ -44,7 +44,7 @@ for ax, parts, title, col in ((axs[0], L1, "Sheet 1: level 1 (work top)  3 piece
     ax.set_xticks(range(0, 97, 12)); ax.set_yticks(range(0, 49, 12)); ax.grid(alpha=0.2)
     ax.annotate("", xy=(96, -1.2), xytext=(60, -1.2), arrowprops=dict(arrowstyle="->"))
     ax.text(58, -1.2, "face grain", ha="right", va="center", fontsize=8)
-fig.suptitle("Plywood cutting plan, rev 4e: 3/4\" x 48 x 96, 1/8\" kerf (one sheet per level)", fontsize=12)
+fig.suptitle("Plywood cutting plan, rev 5: 3/4\" nominal (23/32\") x 48 x 96, 1/8\" kerf (one sheet per level)", fontsize=12)
 fig.tight_layout()
 fig.savefig("../../renders/cut_sheets.png", dpi=130)
 print("ok")

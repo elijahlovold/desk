@@ -1,5 +1,8 @@
-"""FEM step 3 (runs inside FreeCAD): load freecad/fem/results/*.vtu into Table.FCStd as FEM post-processing pipelines.
+"""FEM step 3 (runs inside FreeCAD): load freecad/fem/results/*.vtu into freecad/fem/results/fem.FCStd (results-planed/
+for the planed variant) as FEM post-processing pipelines.
 
+The results live in their own document, not in Table.FCStd: the VTK data is ~40 MB and FreeCAD reads and draws it on
+every open, which made the drawing document slow and crash-prone. Open fem.FCStd only to look at the results.
 Creates (replacing earlier ones) in group "FEM results":
   * "FEM envelope (worst case)"  - worst utilization of every point over all load cases
   * "FEM load cases"             - one frame per load case (pick it in the pipeline's Frame property)
@@ -17,8 +20,20 @@ R = f"/home/elovold/repos/bench/freecad/fem/results{SUF}"
 WARP = 30
 
 
+FCSTD = os.path.join(R, "fem.FCStd")
+
+
 def doc():
-    return [d for d in App.listDocuments().values() if d.FileName.endswith(f"Table{SUF}.FCStd")][0]
+    for d in App.listDocuments().values():
+        if os.path.realpath(d.FileName or "") == os.path.realpath(FCSTD):
+            return d
+    if os.path.exists(FCSTD):
+        return App.openDocument(FCSTD)
+    d = App.newDocument("FEM" + SUF.replace("-", "_"))
+    if "UnitSystem" in d.PropertiesList:
+        d.UnitSystem = "Imperial decimal (in, lb)"
+    d.saveAs(FCSTD)
+    return d
 
 
 def style(o, field="Utilization"):
@@ -57,8 +72,6 @@ def load():
     if App.GuiUp:
         cases.ViewObject.Visibility = False
         warp.ViewObject.Visibility = False
-        for o in d.Objects:
-            if o.Label == "Model": o.ViewObject.Visibility = False
     d.save()
     return {"frames": len(files) - 1, "cases": fr["cases"]}
 

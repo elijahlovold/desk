@@ -1,8 +1,22 @@
-"""Drawings (runs inside FreeCAD): (re)build the TechDraw pages of Table.FCStd and export PDFs to docs/drawings/.
+"""Drawings (runs inside FreeCAD): export the TechDraw pages of Table.FCStd to docs/drawings/*.pdf.
+
+The pages in Table.FCStd are the source: edit them in FreeCAD (by hand or over the MCP bridge, with the helpers in
+freecad/td_tools.py), not by changing this script. Every dimension is a true measurement between two points of the
+model (Arbitrary off) and prints in the document's unit system (Building US: feet-inches, fractions to 1/32 with the
+FreeCAD preference Units > "Minimum fractional inch" = 1/32). Bolt holes are the "Hole ..." cylinders and the floor is
+"Floor (acc desk)", both in Model > Reference geometry (build_model.py keeps them in place).
+
+Default run (run_all.py "drawings" step):
+  * re-generates only the data pages, 09 Cut list and 10 Bill of materials, from the model;
+  * re-styles the floor line, reports any dimension whose references broke (a part moved enough that TechDraw could
+    not re-attach it: fix it on the page, td_tools.snapshot / reattach help);
+  * exports every page and merges docs/drawings/work-bench-drawings[-variant].pdf.
+REBUILD = True re-creates every page from scratch, discarding all edits made on the pages. It is the original
+generator, kept for reference: its hole and floor dimensions use cosmetic points, which td_tools.adopt() converts.
 
 Pages (ANSI B, 17x11 in):
   01 Assembly           front / top / right / iso, overall sizes (with and without the accessory desk)
-  02 Frame 1 plan       level-1 framing from above, member positions + member table
+  02 Frame 1 plan       level-1 framing from above: clear gaps, hanger insets, squareness diagonal
   03 Frame 2 plan       same for level 2
   04 Legs               each leg ladder: outside elevation + side view, heights above the floor, bolt holes
   05 Corner post        post + cleats + trusses: two elevations, top, iso, bolt holes
@@ -11,9 +25,8 @@ Pages (ANSI B, 17x11 in):
   08 Plywood            the top panels (post hole as a symmetric offset) + the sheet cutting diagram
   09 Cut list           cut list by part letter and the 8-ft board nesting
   10 Bill of materials  lumber, bolts, hangers, screws, feet
+Sheets 02-08 carry no tables: part letters (balloons) point to the cut list (09).
 Every wooden part has one letter (A, B, ... AA, AB ...) used on every sheet and in the cut list.
-Dimension labels are fractional inches (nearest 1/16") written when the page is generated: re-run this script after
-the model changes. The dimensions stay attached to the geometry, but their text does not update by itself.
 Run:  exec(open("/home/elovold/repos/bench/freecad/drawings.py").read())
 """
 import json, math, os, re, time
@@ -21,9 +34,10 @@ from fractions import Fraction
 import FreeCAD as App
 
 PROJ = "/home/elovold/repos/bench"
+REBUILD = bool(globals().get("REBUILD", False))
 VARIANT = globals().get("VARIANT") or os.environ.get("BENCH_VARIANT", "")   # "" = base model, "planed" = freecad/variants.py
 SUF = f"-{VARIANT}" if VARIANT else ""
-SEC = "1 1/4 x 3 1/4, planed" if VARIANT == "planed" else "1 1/2 x 3 1/2"
+SEC = "1 1/4 x 3 1/4, planed" if VARIANT == "planed" else "1 11/32 x 3 3/8"
 TPL = "/usr/share/freecad/Mod/TechDraw/Templates/ASME/ANSIB_Landscape.svg"
 PDF_DIR = os.path.join(PROJ, "docs", "drawings")
 IN = 25.4
@@ -48,9 +62,10 @@ def doc():
 
 
 def frac(x):
+    """inches as a fraction to the nearest 1/32 (positions are on 1/16; a face one 1 11/32 board off one is on 1/32)"""
     neg = x < 0; x = abs(x)
-    n = round(x * 16) / 16
-    w = int(n); f = Fraction(n - w).limit_denominator(16)
+    n = round(x * 32) / 32
+    w = int(n); f = Fraction(n - w).limit_denominator(32)
     s = f'{w}"' if f == 0 else (f'{w} {f.numerator}/{f.denominator}"' if w else f'{f.numerator}/{f.denominator}"')
     return "-" + s if neg else s
 
@@ -146,15 +161,28 @@ def unit(dx, dy):
     return (dx / L, dy / L) if L > 1e-9 else (0.0, 0.0)
 
 
+def close_tabs(labels):
+    """close the open drawing tabs of these pages"""
+    if not App.GuiUp or not labels: return
+    import FreeCADGui as Gui
+    from PySide import QtWidgets
+    mdi = Gui.getMainWindow().findChild(QtWidgets.QMdiArea)
+    for w in mdi.subWindowList():
+        if w.windowTitle().replace("[*]", "").split(" : ")[0] in labels: w.close()
+    gui_wait(5)
+
+
 class Page:
     def __init__(self, d, name, title):
-        for o in [o for o in d.Objects if o.TypeId == "TechDraw::DrawPage" and (o.Label == name or o.Label[:3] == name[:3])]:
+        old = [o for o in d.Objects if o.TypeId == "TechDraw::DrawPage" and (o.Label == name or o.Label[:3] == name[:3])]
+        close_tabs([o.Label for o in old])          # deleting a page whose tab is open crashes FreeCAD
+        for o in old:
             names = [v.Name for v in o.Views] + [c.Name for v in o.Views if hasattr(v, "Views") for c in v.Views]
             tname = o.Template.Name if o.Template else None
             d.removeObject(o.Name)
             for n in names + [tname]:
                 if n and d.getObject(n): d.removeObject(n)
-        self.d, self.name, self.meta = d, name, {}
+        self.d, self.name, self.meta, self.occ, self.labs = d, name, {}, {}, {}
         self.page = d.addObject("TechDraw::DrawPage", "Page"); self.page.Label = name
         t = d.addObject("TechDraw::DrawSVGTemplate", "Template"); t.Template = TPL
         self.page.Template = t
@@ -203,7 +231,8 @@ class Page:
     def _dimobj(self, kind, refs, text):
         dm = self.d.addObject("TechDraw::DrawViewDimension", "Dim")
         dm.Type = kind; dm.References2D = refs
-        dm.Arbitrary = True; dm.FormatSpec = text
+        dm.Arbitrary = False                                  # a true measurement; `text` only sizes the label
+        dm.FormatSpec = "%.0w" if kind.startswith("Angle") else "%.2w"
         self.page.addView(dm)
         if App.GuiUp:
             dm.ViewObject.Fontsize = DIM_FS; dm.ViewObject.Arrowsize = 2.0; dm.ViewObject.LineWidth = 0.25
@@ -222,11 +251,97 @@ class Page:
         mid = (a[ax] + b[ax]) / 2 * s if along is None else along
         if ax == 0: dm.X, dm.Y = mid, pos
         else: dm.X, dm.Y = pos, mid
+        tw = len(frac(dist / IN)) * DIM_FS * 0.55 / 2 + 1
+        lo, hi = min(a[ax] * s, b[ax] * s, mid - tw), max(a[ax] * s, b[ax] * s, mid + tw)
+        self.occ.setdefault(v.Name, []).append((kind, lo, hi, pos - DIM_FS, pos + DIM_FS) if ax == 0 else (kind, pos - DIM_FS, pos + DIM_FS, lo, hi))
+        self.labs.setdefault(v.Name, []).append((mid - tw, mid + tw, pos - DIM_FS, pos + 0.4) if ax == 0 else (pos - DIM_FS, pos + 0.4, mid - tw, mid + tw))
         return dm
+
+    def row(self, v, pairs, kind, pos):
+        """consecutive dimensions on one line (pairs of vertex indices, in order along the line); labels that would
+        overlap are slid apart along the line"""
+        vs = self.meta[v.Name][1]; s = v.Scale
+        ax = 0 if kind == "DistanceX" else 1
+        pairs = [(a, b) for a, b in pairs if a is not None and b is not None and abs(vs[a][ax] - vs[b][ax]) >= 0.5]
+        if not pairs: return
+        txt = [frac(abs(vs[b][ax] - vs[a][ax]) / IN) for a, b in pairs]
+        wid = [len(t) * DIM_FS * 0.62 + 2.0 for t in txt]
+        at = [(vs[a][ax] + vs[b][ax]) / 2 * s for a, b in pairs]
+        order = sorted(range(len(at)), key=lambda k: at[k])
+        p = [at[k] for k in order]; w_ = [wid[k] for k in order]
+        for _ in range(50):
+            moved = False
+            for k in range(len(p) - 1):
+                need = (w_[k] + w_[k + 1]) / 2 - (p[k + 1] - p[k])
+                if need > 0.01: p[k] -= need / 2; p[k + 1] += need / 2; moved = True
+            if not moved: break
+        for k, q in zip(order, p):
+            self.dim(v, pairs[k][0], pairs[k][1], kind, pos, along=q)
+
+    def refresh(self, v):
+        """re-read a view's vertices after adding cosmetic vertices (they are appended to the vertex list)"""
+        self.d.recompute(); wait(v); gui_wait(3)
+        m, _, src = self.meta[v.Name]
+        self.meta[v.Name] = (m, vertices(v), src)
+
+    def cvert(self, v, P):
+        """cosmetic vertex at world point P (mm), for dimensions. TechDraw 1.1 stores a 3D cosmetic vertex with its
+        y mirrored about the view centre, and dimensions use the stored point: create it at the mirror image, so it is
+        stored (and dimensioned) where P projects. The vertex itself is not printed."""
+        bb = App.BoundBox()
+        for o in v.Source: bb.add(o.Shape.BoundBox)
+        yd = v.Direction.cross(v.XDirection)
+        w = (P - bb.Center).dot(yd)
+        v.makeCosmeticVertex3d(P - yd * (2 * w))
+
+    def vdim(self, v, P1, P2, at=None):
+        """aligned (true length) dimension between two world points (mm) that are view vertices; at: paper position of
+        the label relative to the view centre (default: the midpoint)"""
+        ia, ib = self.vidx(v, P1), self.vidx(v, P2)
+        if ia is None or ib is None: return None
+        vs = self.meta[v.Name][1]; a, b = vs[ia], vs[ib]
+        dm = self._dimobj("Distance", [(v, f"Vertex{ia}"), (v, f"Vertex{ib}")], frac(math.hypot(b[0] - a[0], b[1] - a[1]) / IN))
+        s = v.Scale
+        dm.X, dm.Y = at if at else ((a[0] + b[0]) / 2 * s, (a[1] + b[1]) / 2 * s)
+        return dm
+
+    def holes(self, v, wood):
+        """mark every bolt through `wood` whose axis points at the viewer: a 25/64" circle + centre vertex.
+        Returns [(world centre, part)]."""
+        dr = v.Direction
+        out = []
+        for b in hardware(self.d, "Bolt"):
+            c, ax, L = bolt_info(b)
+            if abs([dr.x, dr.y, dr.z][ax]) < 0.99: continue
+            hit = [o for o in wood if o.Shape.BoundBox.isInside(c) or o.Shape.isInside(c, 0.5, True)]
+            bb_ = b.Mesh.BoundBox
+            if not hit:
+                hit = [o for o in wood if o.Shape.BoundBox.intersect(bb_)]
+            if not hit: continue
+            if any((c - q).Length < 1.0 for q, _ in out): continue
+            try:
+                v.makeCosmeticCircle3d(c, 25 / 64 / 2 * IN)
+                self.cvert(v, c)
+            except Exception:
+                continue
+            out.append((c, hit[0]))
+        if out: self.refresh(v)
+        return out
 
     def wdim(self, v, P1, P2, kind, pos):
         """dimension between two world points that are vertices of the view; pos as in dim()"""
         return self.dim(v, self.vidx(v, P1), self.vidx(v, P2), kind, pos)
+
+    def fdim(self, v, p1, p2, kind, pos, along=None):
+        """dimension between two world points (inches, (x, y, z)): each snaps to the view vertex with the same
+        coordinate along the measured axis that is nearest across it. pos / along: paper mm as in dim()."""
+        ax = 0 if kind == "DistanceX" else 1
+        vs = self.meta[v.Name][1]
+        def snap(p):
+            c = self.proj(v, V(*(q * IN for q in p)))
+            cand = [i for i in range(len(vs)) if abs(vs[i][ax] - c[ax]) < 0.05 * IN]
+            return min(cand, key=lambda i: abs(vs[i][1 - ax] - c[1 - ax])) if cand else None
+        return self.dim(v, snap(p1), snap(p2), kind, pos, along)
 
     def edge_dim(self, v, e, off=7.0, text=None):
         """true length of a straight view edge, its line `off` mm outside the view centre"""
@@ -258,11 +373,12 @@ class Page:
         dm.X, dm.Y = ap[0] * s + bx * r, ap[1] * s + by * r
         return dm
 
-    def chain(self, v, kind, side, rows_out=0, only=None, min_gap=0.0, overall=True):
+    def chain(self, v, kind, side, rows_out=0, only=None, min_gap=0.0, overall=True, omit=True):
         """One row of consecutive dims through every distinct coordinate of the view's vertices (or of `only`
         world points), plus an overall dim one row further out. side: 'below'/'above' (X) or 'left'/'right' (Y).
         Coordinates closer than min_gap (inches) to the previous one are skipped. Labels that would collide are
-        slid along the row. Returns the number of rows used."""
+        slid along the row. omit: with the overall drawn, leave out the longest segment (it follows from the others;
+        drawing it too is a redundant, closed chain). Returns the number of rows used."""
         (xd, yd, du, dv), vs, src = self.meta[v.Name]
         ax = 0 if kind == "DistanceX" else 1
         s = v.Scale
@@ -291,7 +407,9 @@ class Page:
         r = rows_out
         if len(coords) > 2 or not overall:
             segs = [(c0, c1, frac(abs(c1 - c0) / IN)) for c0, c1 in zip(coords, coords[1:])]
-            wid = [len(t) * DIM_FS * 0.55 + 1.5 for _, _, t in segs]
+            if overall and omit and len(segs) >= 2:
+                segs.remove(max(segs, key=lambda t: abs(t[1] - t[0])))
+            wid = [len(t) * DIM_FS * 0.62 + 2.0 for _, _, t in segs]
             pos = [(c0 + c1) / 2 * s for c0, c1, _ in segs]
             for _ in range(50):                     # relax: push neighbours apart symmetrically
                 moved = False
@@ -309,53 +427,143 @@ class Page:
         return r
 
     # -------------------------------------------------------------- part letters
-    def balloons(self, v, objs, side="right", gap=14.0, pitch=7.5):
-        """one circled letter per part, stacked in a column beside the view, each with a leader to the part"""
-        lo_u, hi_u, lo_w, hi_w = self.box(v)
+    def callouts(self, v, objs, sides=("left", "right", "top", "bottom"), pitch=11.0, margin=8.0, inset=3.0):
+        """Part letters in balloons outside the view, clear of its dimension rows, with leaders that do not cross.
+        Each part goes to the allowed side nearest to it (a long part: the side at one of its ends); its leader ends
+        on the part, `inset` inches in from that end (toward the part's centre of mass)."""
         s = v.Scale
-        items = []
+        lo_u, hi_u, lo_w, hi_w = self.box(v)
+        L, R, B, T = lo_u * s, hi_u * s, lo_w * s, hi_w * s
+        occ = self.occ.get(v.Name, [])
+        ext = {"left": min([r[1] for r in occ if r[1] < L - 0.5] + [L]),          # every dimension that reaches out
+               "right": max([r[2] for r in occ if r[2] > R + 0.5] + [R]),         # past that side of the view
+               "bottom": min([r[3] for r in occ if r[3] < B - 0.5] + [B]),
+               "top": max([r[4] for r in occ if r[4] > T + 0.5] + [T])}
+        col = {"left": ext["left"] - margin, "right": ext["right"] + margin, "bottom": ext["bottom"] - margin, "top": ext["top"] + margin}
+        (xd, yd, du, dv), _, _ = self.meta[v.Name]
+        pr = lambda P: ((P.dot(xd) + du) * s, (P.dot(yd) + dv) * s)          # world mm -> paper, view-centre relative
+        groups = {k: [] for k in sides}
         for o in objs:
             if o.Name not in LET: continue
-            c = o.Shape.BoundBox.Center
-            items.append((o, *self.proj(v, c)))
-        if not items: return
-        groups = {"left": [], "right": []}
-        for it in items:
-            sd = side if side in groups else ("left" if it[1] < (lo_u + hi_u) / 2 else "right")
-            groups[sd].append(it)
-        for sd, grp in groups.items():
+            pts = [pr(q.Point) for q in o.Shape.Vertexes]
+            u0, u1 = min(p[0] for p in pts), max(p[0] for p in pts); w0, w1 = min(p[1] for p in pts), max(p[1] for p in pts)
+            gap = {"left": u0 - L, "right": R - u1, "bottom": w0 - B, "top": T - w1}
+            cand = [k for k in sides]
+            if u1 - u0 > 2.5 * (w1 - w0): cand = [k for k in sides if k in ("left", "right")] or cand
+            elif w1 - w0 > 2.5 * (u1 - u0): cand = [k for k in sides if k in ("top", "bottom")] or cand
+            side = min(cand, key=lambda k: gap[k])
+            cm = pr(o.Shape.CenterOfMass if hasattr(o.Shape, "CenterOfMass") else o.Shape.BoundBox.Center)
+            idx = {"left": 0, "right": 0, "bottom": 1, "top": 1}[side]
+            sgn = 1 if side in ("left", "bottom") else -1
+            ext_ = min(p[idx] for p in pts) if sgn > 0 else max(p[idx] for p in pts)
+            band = [p for p in pts if abs(p[idx] - ext_) < 0.3 * IN * s]
+            e = (sum(p[0] for p in band) / len(band), sum(p[1] for p in band) / len(band))
+            dx, dy = cm[0] - e[0], cm[1] - e[1]; dl = math.hypot(dx, dy)
+            bbv = o.Shape.BoundBox
+            boxy = o.Shape.Volume > 0.8 * bbv.XLength * bbv.YLength * bbv.ZLength      # a plain rectangular member
+            span = max(u1 - u0, w1 - w0)
+            if boxy and span > 2.5 * min(u1 - u0, w1 - w0):     # long member: a quarter of the way in (at most 3")
+                k = min(inset * IN * s, span / 4, dl) / dl if dl > 1e-6 else 0
+                a = (e[0] + dx * k, e[1] + dy * k)
+            else:                                               # brace, cleat, block: its centre of mass
+                a = cm
+            groups[side].append([None, a, LET[o.Name]])
+        def cross(a1, a2, b1, b2):
+            def o_(p, q, r): return (q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0])
+            return o_(a1, a2, b1) * o_(a1, a2, b2) < 0 and o_(b1, b2, a1) * o_(b1, b2, a2) < 0
+        for side, grp in groups.items():
             if not grp: continue
-            grp.sort(key=lambda t: -t[2])
-            x = (lo_u - gap / s) if sd == "left" else (hi_u + gap / s)
-            ys = [t[2] * s for t in grp]                       # paper units, top to bottom
-            for k in range(1, len(ys)):
-                ys[k] = min(ys[k], ys[k - 1] - pitch)
-            shift = (sum(t[2] * s for t in grp) - sum(ys)) / len(ys)
-            ys = [y + shift for y in ys]
-            for (o, u, w), y in zip(grp, ys):
+            along = 1 if side in ("left", "right") else 0
+            grp.sort(key=lambda t: t[1][along])
+            pos = [t[1][along] for t in grp]
+            wid = [pitch + (1.5 if len(t[2]) > 1 else 0) for t in grp]
+            for _ in range(200):
+                moved = False
+                for i in range(len(pos) - 1):
+                    need = (wid[i] + wid[i + 1]) / 2 - (pos[i + 1] - pos[i])
+                    if need > 0.01: pos[i] -= need / 2; pos[i + 1] += need / 2; moved = True
+                if not moved: break
+            bp = lambda i: (col[side], pos[i]) if along else (pos[i], col[side])
+            order = list(range(len(grp)))                    # balloon slot -> item
+            for _ in range(60):
+                done = True
+                for i in range(len(grp)):
+                    for j in range(i + 1, len(grp)):
+                        if cross(grp[order[i]][1], bp(i), grp[order[j]][1], bp(j)):
+                            order[i], order[j] = order[j], order[i]; done = False
+                if done: break
+            # a leader must not run through dimension text: slide its balloon along the side to the nearest free spot
+            labs = self.labs.get(v.Name, [])
+            def hits(a, b):
+                for k in range(1, 40):
+                    t = k / 40; x = a[0] + (b[0] - a[0]) * t; y = a[1] + (b[1] - a[1]) * t
+                    if any(r[0] - 0.6 < x < r[1] + 0.6 and r[2] - 0.6 < y < r[3] + 0.6 for r in labs): return True
+                return False
+            for slot in range(len(order)):
+                a = grp[order[slot]][1]
+                if not hits(a, bp(slot)): continue
+                base = pos[slot]
+                for dd in sorted([x * 0.5 for x in range(-60, 61)], key=abs):
+                    q = base + dd
+                    if any(abs(q - pos[j]) < wid[j] - 0.5 for j in range(len(pos)) if j != slot): continue
+                    pos[slot] = q
+                    if not hits(a, bp(slot)): break
+                else:
+                    pos[slot] = base
+            for slot, it in enumerate(order):
+                (u, w), text = grp[it][1], grp[it][2]
                 b = self.d.addObject("TechDraw::DrawViewBalloon", "Balloon"); self.page.addView(b)
-                b.SourceView = v; b.Text = LET[o.Name]; b.BubbleShape = "Circular"
-                b.OriginX, b.OriginY = u, w
-                b.X, b.Y = x, y / s
+                b.SourceView = v; b.Text = text; b.BubbleShape = "Circular"
+                b.OriginX, b.OriginY = u / s, w / s
+                x, y = bp(slot)
+                b.X, b.Y = x / s, y / s
+                try: b.EndType = "Filled Dot"
+                except Exception:
+                    try: b.EndType = "DOT"
+                    except Exception: pass
                 if App.GuiUp:
                     try: b.ViewObject.Fontsize = 3.0
                     except Exception: pass
 
-    def tags(self, v, objs, size=2.4):
-        """the part letter written on the part itself (plan views, where leaders would cross everything)"""
+    def floor_ref(self, v, x_world_pts):
+        """cosmetic floor line under a view (when the parts don't reach the floor) + vertices to dimension from"""
+        z = FLOOR * IN
+        xd = v.XDirection
+        pts = [V(p.x, p.y, z) for p in x_world_pts]
+        v.makeCosmeticLine3D(pts[0], pts[-1], 4, 0.25)        # style 4: dash-dot (reference line)
+        for p in pts: self.cvert(v, p)
+        self.refresh(v)
+        return pts
+
+    def hole_dims(self, v, hl):
+        """locate marked holes across the view: the holes through one part at one height form a chain from the part's
+        nearer end, its line just above the part (heights: hole_heights())"""
+        (xd, yd, du, dv), _, _ = self.meta[v.Name]
         s = v.Scale
-        for o in objs:
-            if o.Name not in LET: continue
-            u, w = self.proj(v, o.Shape.BoundBox.Center)
-            a = self.d.addObject("TechDraw::DrawViewAnnotation", "Tag"); self.page.addView(a)
-            a.Text = [LET[o.Name]]; a.TextSize = size
-            a.X, a.Y = v.X.Value + u * s, v.Y.Value + w * s
+        rows = {}
+        for c, o in hl:
+            rows.setdefault((o.Name, round(c.dot(yd) / IN * 4)), [o, []])[1].append(c)
+        for o, cs in rows.values():
+            pts = [q.Point for q in o.Shape.Vertexes]
+            us = [p.dot(xd) for p in pts]; ws = [p.dot(yd) for p in pts]
+            cus = sorted(c.dot(xd) for c in cs)
+            e = min(us) if cus[0] - min(us) <= max(us) - cus[-1] else max(us)
+            cs = sorted(cs, key=lambda c: abs(c.dot(xd) - e))
+            w0 = cs[0].dot(yd)
+            P0 = min([p for p in pts if abs(p.dot(xd) - e) < 0.5], key=lambda p: abs(p.dot(yd) - w0))
+            tall = max(ws) - min(ws) > 2 * (max(us) - min(us))
+            top = ((w0 if tall else max(ws)) + dv) * s          # a post: just above the hole; a rail: above the rail
+            if tall and all(abs(c.dot(xd) - (min(us) + max(us)) / 2) < IN / 16 for c in cs):
+                continue                                     # on the post's centreline (noted)
+            chain = [P0] + cs
+            self.row(v, [(self.vidx(v, a), self.vidx(v, b)) for a, b in zip(chain, chain[1:])], "DistanceX", top + 3.5)
 
     def text(self, lines, left, top, size=NOTE_FS):
         lines = [l for l in lines if l is not None]
         a = self.d.addObject("TechDraw::DrawViewAnnotation", "Note"); self.page.addView(a)
         a.Text = lines; a.TextSize = size
-        w = max(len(l) for l in lines) * size * 0.47; h = len(lines) * size * 2.1
+        lines = [re.sub(r"^ +", lambda m_: "\u00a0" * len(m_.group(0)), l) for l in lines]     # keep hanging indents
+        w = max(len(l) for l in lines) * size * 0.56; h = len(lines) * size * 2.3
         a.X = left + w / 2; a.Y = top - h / 2
         return a
 
@@ -380,19 +588,47 @@ class Page:
         sv.X = left + W / 2; sv.Y = top - H / 2
         return W, H
 
-    def export(self):
-        import FreeCADGui as Gui, TechDrawGui
+
+class KeepPage(Page):
+    """an existing data page (09, 10) refreshed in place: tables get new cell contents, notes new text; the page, its
+    views and every position and size stay as they are (they may have been arranged by hand)."""
+    def __init__(self, d, name, title):
+        self.d, self.name, self.meta, self.occ, self.labs = d, name, {}, {}, {}
+        self.page = [o for o in d.Objects if o.TypeId == "TechDraw::DrawPage" and o.Label[:3] == name[:3]][0]
+
+    def table(self, key, rows, colw, left, top, size=2.3, rowh=3.6):
+        lbl = f"Table {self.name.split()[0]} {key}"
+        sh = [o for o in self.d.Objects if o.Label == lbl and o.TypeId == "Spreadsheet::Sheet"]
+        sv = [v for v in self.page.Views if v.TypeId == "TechDraw::DrawViewSpreadsheet" and sh and v.Source == sh[0]]
+        if not sh or not sv:
+            return Page.table(self, key, rows, colw, left, top, size, rowh)
+        sh = sh[0]
+        cols = "ABCDEFGHIJ"[:len(colw)]
+        widths = {c: sh.getColumnWidth(c) for c in cols}          # keep the table's look as it is
+        rh = sh.getRowHeight("2") if rows[1:] else sh.getRowHeight("1")
+        for r in range(1, 400):                                    # clear the contents only (clearAll drops formats)
+            for c in cols:
+                try: sh.clear(f"{c}{r}")
+                except Exception: pass
+        for r, row in enumerate(rows, 1):
+            for c, val in zip(cols, row):
+                sh.set(f"{c}{r}", "'" + str(val))
+            if r > 1: sh.setRowHeight(str(r), rh)
+        for c in cols: sh.setColumnWidth(c, widths[c])
+        sh.setStyle(f"A1:{cols[-1]}1", "bold")
+        sv[0].CellEnd = f"{cols[-1]}{len(rows)}"
         self.d.recompute()
-        from PySide import QtWidgets               # close this page's tabs from earlier runs, or they pile up
-        mdi = Gui.getMainWindow().findChild(QtWidgets.QMdiArea)
-        for w in mdi.subWindowList():
-            if w.windowTitle().replace("[*]", "") == self.page.Label: w.close()
-        self.page.ViewObject.doubleClicked()        # the template is only drawn once the page is open
-        gui_wait(25)
-        os.makedirs(os.path.join(PDF_DIR, "pages"), exist_ok=True)
-        path = os.path.join(PDF_DIR, "pages", self.name.replace(" ", "_") + ".pdf")
-        TechDrawGui.exportPageAsPdf(self.page, path)
-        return path
+        return sum(colw), rowh * len(rows)
+
+    def text(self, lines, left, top, size=NOTE_FS):
+        lines = [l for l in lines if l is not None]
+        key = lines[0].split()[0] if lines and lines[0].split() else ""
+        old = [a for a in self.page.Views if a.TypeId == "TechDraw::DrawViewAnnotation" and a.Text
+               and a.Text[0].split() and a.Text[0].split()[0] == key]
+        if not old:
+            return Page.text(self, lines, left, top, size)
+        old[0].Text = lines
+        return old[0]
 
 
 def pack(items, area=AREA, gap=10, keepout=None):
@@ -416,46 +652,6 @@ def bolt_info(b):
     return bb.Center, ext.index(max(ext)), math.floor(max(ext) / IN * 2 + 1e-6) / 2     # nominal: the mesh includes the head
 
 
-FACE = {(0, 1): "right face", (0, -1): "left face", (1, 1): "back face", (1, -1): "front face"}
-EDGE = {0: "left", 1: "front"}
-
-
-def holes(d, wood, ref_edge=None):
-    """rows for every bolt that passes through one of `wood`: (bolt label, part, height above floor, position).
-    position: distance from the part's left / front end (or from ref_edge(part) -> (axis, coord, name))."""
-    rows = []
-    for b in hardware(d, "Bolt"):
-        c, ax, L = bolt_info(b)
-        bb_ = b.Mesh.BoundBox
-        for o in wood:
-            ob = o.Shape.BoundBox
-            if not (bb_.XMin < ob.XMax - 0.1 and bb_.XMax > ob.XMin + 0.1 and bb_.YMin < ob.YMax - 0.1 and bb_.YMax > ob.YMin + 0.1
-                    and ob.ZMin < c.z < ob.ZMax):          # the bolt passes through this part
-                continue
-            if ax == 2: continue
-            other = 1 - ax                              # the horizontal axis along the face
-            if ref_edge:
-                oax, coord, nm = ref_edge(o)
-                pos = f"{frac(abs((c.y if oax == 1 else c.x) - coord) / IN)} from {nm}"
-            else:
-                lo = ob.YMin if other == 1 else ob.XMin
-                vert = ob.ZLength > max(ob.XLength, ob.YLength)
-                pos = f"{frac(((c.y if other == 1 else c.x) - lo) / IN)} from the {EDGE[other]} {'face' if vert else 'end'}"
-            rows.append([re.sub(r"\.?\d+$", "", b.Label).replace("Bolt ", ""), LET.get(o.Name, "") + " " + o.Label,
-                         frac(aff(c.z / IN)), pos, f"{frac(L)}"])
-    rows.sort(key=lambda r: (r[1], r[2], r[3]))
-    return rows
-
-
-def cosmetic_holes(P, v, d, wood):
-    """mark bolt centres that pass through `wood` with cosmetic vertices in view v"""
-    for b in hardware(d, "Bolt"):
-        c, ax, L = bolt_info(b)
-        if any(o.Shape.BoundBox.isInside(c) for o in wood):
-            try: v.makeCosmeticVertex3d(c)
-            except Exception: pass
-
-
 # --------------------------------------------------------------------------------------------------- pages
 def page_assembly(d):
     P = Page(d, "01 Assembly", "Assembly - all wooden parts")
@@ -464,7 +660,7 @@ def page_assembly(d):
     views = {}
     for key, dr, xd, pos, cap in (("front", V(0, -1, 0), V(1, 0, 0), (100, 100), "Front"),
                                   ("top", V(0, 0, 1), V(1, 0, 0), (100, 205), "Top"),
-                                  ("right", V(1, 0, 0), V(0, 1, 0), (230, 100), "Right"),
+                                  ("right", V(1, 0, 0), V(0, 1, 0), (213, 102.5), "Right"),
                                   ("iso", V(1, -1, 1).normalize(), V(1, 1, 0).normalize(), (345, 185), "Isometric")):
         views[key] = P.view(src, dr, xd, s, pos[0], pos[1], cap + " 1:24")
     def ext(objs):
@@ -474,10 +670,10 @@ def page_assembly(d):
     x0, x1, y0, y1, z0, z1 = ext(src)
     bx0, bx1, by0, by1, bz0, bz1 = ext(bench)
     f = views["front"]
-    P.chain(f, "DistanceX", "above", only=[V(x0 * IN, y0 * IN, z1 * IN), V(x1 * IN, y0 * IN, z1 * IN)])
+    P.chain(f, "DistanceX", "above", only=[V(x0 * IN, y0 * IN, z1 * IN), V(x1 * IN, y0 * IN, z1 * IN)], omit=False)
     t1 = max(o.Shape.BoundBox.ZMax for o in src if o.Level == "top1") / IN
     t2 = max(o.Shape.BoundBox.ZMax for o in src if o.Level == "top2") / IN
-    P.chain(f, "DistanceY", "left", only=[V(x0 * IN, y0 * IN, z * IN) for z in (z0, t1, z1)])
+    P.chain(f, "DistanceY", "left", only=[V(x0 * IN, y0 * IN, z * IN) for z in (z0, t1, z1)], omit=False)
     # depth: with the accessory desk (outer row) and the bench alone (inner row)
     def corner_pts(objs, ys):
         out = []
@@ -487,6 +683,7 @@ def page_assembly(d):
                 if any(abs(y - t) < 1e-3 for t in ys): out.append(V(b[0] * IN, y * IN, b[5] * IN))
         return out
     t = views["top"]
+    P.fdim(t, (x0, y1, z1), (x1, y1, z1), "DistanceX", t.Scale * P.box(t)[3] + 9)   # overall width, top view
     P.chain(t, "DistanceY", "left", only=corner_pts(bench, (by0, by1)), rows_out=0)
     P.chain(t, "DistanceY", "left", only=corner_pts(src, (y0, y1)), rows_out=1)
     r = views["right"]
@@ -495,129 +692,199 @@ def page_assembly(d):
     P.text(["Third-angle projection, scale 1:24.",
             f"Footprint without the accessory desk: {frac(bx1 - bx0)} x {frac(by1 - by0)};",
             f"with it: {frac(x1 - x0)} x {frac(y1 - y0)} (the desk sticks out {frac(by0 - y0)} at the front).",
-            f"Level-1 top {frac(aff(t1))}, level-2 top {frac(aff(t2))} above the floor (23/32\" plywood).",
+            f"Level-1 top {frac(aff(t1))}, level-2 top {frac(aff(t2))} above the floor, drawn with 3/4\" plywood;",
+            "3/4\" nominal sheets (23/32\" actual) sit 1/32\" lower.",
             "Heights assume the leveling feet screwed fully in.",
             "Part letters: sheets 02-08 and the cut list (sheet 09).",
             "Hardware: sheet 10."], 280, 114)
     return P
 
 
-def plan_page(d, name, title, groups, ztop, extra=None):
+class BB:
+    """bounding box of a part in inches: .x0 .x1 .y0 .y1 .z0 .z1"""
+    def __init__(self, o):
+        self.x0, self.y0, self.z0, self.x1, self.y1, self.z1 = bbin(o)
+
+
+# Plan-view dimensions, as marked up by hand on the drawings (Dec 2026): only the clear gaps between parallel members
+# and the 1" hanger insets from the leg-mount ends; the member table locates everything else. Each entry:
+# (kind, points(b) -> ((x, y), (x, y)) in inches, dimension line at (world inches: y for DistanceX, x for DistanceY),
+#  text at (world inches along the line)). b[short label] -> BB. "Distance" (aligned): the last two are the label's x, y.
+PLAN_DIMS = {
+    "frame1": [
+        ("DistanceX", lambda b: ((b["Wing B Brace"].x1, b["Wing B Brace"].y1), (b["Outer Rail Y"].x0, b["Wing B Brace"].y1)), -22.52, 51.61),
+        ("DistanceX", lambda b: ((b["Outer Rail Y"].x1, b["Leg 2 Mount"].y1), (b["Leg 2 Mount"].x1, b["Leg 2 Mount"].y1)), -48.97, 55.53),
+        ("DistanceX", lambda b: ((b["Inner Rail Y"].x0, b["Leg 2 Mount"].y1), (b["Leg 2 Mount"].x0, b["Leg 2 Mount"].y1)), -48.97, 36.82),
+        ("DistanceY", lambda b: ((b["Outer Rail Y"].x0, b["Leg 2 Mount"].y1), (b["Outer Rail Y"].x0, b["Wing B Joist 1"].y0)), 54.21, -36.36),
+        ("DistanceY", lambda b: ((b["Outer Rail Y"].x0, b["Wing B Joist 3"].y1), (b["Outer Rail Y"].x0, b["Wing B Joist 2"].y0)), 52.74, -10.23),
+        ("DistanceY", lambda b: ((b["Outer Rail Y"].x0, b["Wing B Joist 2"].y1), (b["Outer Rail Y"].x0, b["Back Rail"].y0)), 52.74, 0.11),
+        ("DistanceY", lambda b: ((b["Leg 1 Mount"].x1, b["Back Rail"].y1), (b["Leg 1 Mount"].x1, b["Leg 1 Mount"].y1)), -33.48, 17.03),
+        ("DistanceY", lambda b: ((b["Leg 1 Mount"].x1, b["Front Rail"].y0), (b["Leg 1 Mount"].x1, b["Leg 1 Mount"].y0)), -34.19, -11.79),
+        ("DistanceY", lambda b: ((b["Leg 1 Mount"].x1, b["Front Rail"].y1), (b["Leg 1 Mount"].x1, b["Center Rail X"].y0)), -19.87, -6.64),
+        ("DistanceY", lambda b: ((b["Leg 1 Mount"].x1, b["Center Rail X"].y1), (b["Leg 1 Mount"].x1, b["Back Rail Sister"].y0)), -19.87, 5.88),
+        ("DistanceX", lambda b: ((b["Back Rail Sister"].x0, b["Back Rail Sister"].y0), (b["Inner Rail Y"].x0, b["Inner Rail Y"].y1)), 5.31, 10.97),
+        # squareness check: across the frame, front-left corner of one leg mount to the other's (label at x, y)
+        ("Distance", lambda b: ((b["Leg 1 Mount"].x0, b["Leg 1 Mount"].y0), (b["Leg 2 Mount"].x0, b["Leg 2 Mount"].y0)), None, None),
+    ],
+    "frame2": [
+        ("DistanceY", lambda b: ((b["Leg 1 Mount"].x1, b["Back Rail"].y1), (b["Leg 1 Mount"].x1, b["Leg 1 Mount"].y1)), -33.05, 11.36),
+        ("DistanceY", lambda b: ((b["Leg 1 Mount"].x1, b["Front Rail"].y0), (b["Leg 1 Mount"].x1, b["Leg 1 Mount"].y0)), -33.05, -3.15),
+        ("DistanceX", lambda b: ((b["Outer Rail Y"].x1, b["Leg 2 Mount"].y1), (b["Leg 2 Mount"].x1, b["Leg 2 Mount"].y1)), -46.99, 56.33),
+        ("DistanceX", lambda b: ((b["Inner Rail Y"].x0, b["Leg 2 Mount"].y1), (b["Leg 2 Mount"].x0, b["Leg 2 Mount"].y1)), -46.99, 42.73),
+        # the seam block under the 2A / 2B plywood joint: back rail to the block (it sits against the inner rail)
+        ("DistanceY", lambda b: ((b["Seam Cleat"].x0, b["Back Rail"].y0), (b["Seam Cleat"].x0, b["Seam Cleat"].y1)),
+         lambda b: b["Seam Cleat"].x0 - 6, lambda b: (b["Back Rail"].y0 + b["Seam Cleat"].y1) / 2),
+    ],
+}
+
+
+def plan_page(d, name, title, groups, ztop):
     P = Page(d, name, title)
-    src = parts(d, lambda o: o.Level in groups and ztop - 3.6 <= bbin(o)[5] <= ztop + 0.01)
+    lvl = groups[0]
+    inlvl = lambda o: ztop - 3.6 <= bbin(o)[5] <= ztop + 0.01
+    src = parts(d, lambda o: o.Level in groups and inlvl(o))
+    # the corner post (sheet 05) and, at level 1, its truss horizontals are drawn with the framing: they sit in the
+    # corner the rails close on. The leg ladders are not (sheet 04).
+    corner = parts(d, lambda o: o.Level == "corner" and (("Post" in o.Label and lvl != "frame1") or ("Horizontal" in o.Label and inlvl(o))))
+    post = parts(d, lambda o: o.Level == "corner" and "Post" in o.Label)   # not drawn on frame 1, named in the notes
+    ply = parts(d, lambda o: o.Level == ("top1" if lvl == "frame1" else "top2"))
     s = 1 / 12
-    w, h = extent(src, V(0, 0, 1), V(1, 0, 0))
-    cx, cy = 48 + w * s / 2, 240 - 20 - h * s / 2
-    v = P.view(src, V(0, 0, 1), V(1, 0, 0), s, cx, cy, f"{title} from above, 1:12")
+    allsrc = src + corner
+    w, h = extent(allsrc, V(0, 0, 1), V(1, 0, 0))
+    cx, cy = 58 + w * s / 2, 222 - h * s / 2
+    v = P.view(allsrc, V(0, 0, 1), V(1, 0, 0), s, cx, cy, f"{title} from above, 1:12", cap_drop=24)
     bb = {o.Name: bbin(o) for o in src}
-    x0, y1, z = min(b[0] for b in bb.values()), max(b[4] for b in bb.values()), max(b[5] for b in bb.values()) * IN
-    along_y = [o for o in src if bb[o.Name][4] - bb[o.Name][1] > bb[o.Name][3] - bb[o.Name][0]]
-    along_x = [o for o in src if o not in along_y]
-    rx = max(bb.values(), key=lambda b: b[3]); fy = min(bb.values(), key=lambda b: b[1])
-    tx = [V(bb[o.Name][0] * IN, bb[o.Name][4] * IN, z) for o in along_y] + [V(rx[3] * IN, rx[4] * IN, z)]
-    ty = [V(bb[o.Name][0] * IN, bb[o.Name][4] * IN, z) for o in along_x] + [V(fy[0] * IN, fy[1] * IN, z)]
-    P.chain(v, "DistanceX", "above", only=tx + [V(x0 * IN, y1 * IN, z)], min_gap=2.0)
-    P.chain(v, "DistanceY", "left", only=ty + [V(x0 * IN, y1 * IN, z)], min_gap=2.0)
-    if extra: extra(P, v, {o.Label: o for o in src}, z)
-    P.tags(v, src)
-    rows = [["", "Member", "Stock", "Cut length", "x", "y", "Bottom", "Top"]]
-    for o in sorted(src, key=lambda o: LET.get(o.Name, "")):
-        b = bb[o.Name]
-        rows.append([LET.get(o.Name, ""), o.Label, o.Stock, frac(o.CutLength.Value / IN), frac(b[0] - x0), frac(y1 - b[4]),
-                     frac(aff(b[2])), frac(aff(b[5]))])
-    tw, th = P.table("members", rows, [7, 40, 22, 15, 12, 12, 13, 13], 266, 252, size=2.4, rowh=4.0)
-    P.text(["Letters on the members match the table and the cut list (sheet 09).",
-            "Dimensions locate each member's left / back face from the",
-            "back-left corner of the framing (x right, y toward the front).",
-            "The table gives the same, measured to each member's back-left corner;",
-            "Bottom / Top are heights above the floor (with the feet screwed fully in).",
-            "Leg ladders (sheet 04) bolt to the outside faces of the leg mounts; the",
-            "corner post assembly (sheet 05) sits under the back-right corner."], 266, 252 - th - 4)
+    z = max(b[5] for b in bb.values())
+    short = {re.sub(r"^Frame \d ", "", o.Label): BB(o) for o in src}
+    for kind, pts, at, along in PLAN_DIMS.get(lvl, []):
+        try:
+            p1, p2 = pts(short)
+            at, along = (at(short) if callable(at) else at), (along(short) if callable(along) else along)
+        except KeyError: continue                    # a member was renamed / removed: skip its dimension
+        if kind == "Distance":
+            q1, q2 = V(p1[0] * IN, p1[1] * IN, z * IN), V(p2[0] * IN, p2[1] * IN, z * IN)
+            lab = None if at is None else tuple(c * s for c in P.proj(v, V(at * IN, along * IN, 0)))
+            P.vdim(v, q1, q2, lab)
+            continue
+        if kind == "DistanceX":
+            pos = (P.proj(v, V(0, at * IN, 0))[1]) * s; al = P.proj(v, V(along * IN, 0, 0))[0] * s
+        else:
+            pos = (P.proj(v, V(at * IN, 0, 0))[0]) * s; al = P.proj(v, V(0, along * IN, 0))[1] * s
+        P.fdim(v, (*p1, z), (*p2, z), kind, pos, al)
+    # plywood outline (dashed): where the panel edges and seams fall on the framing
+    seen = set()
+    for o in ply:
+        b = BB(o)
+        for a, c in (((b.x0, b.y0), (b.x1, b.y0)), ((b.x1, b.y0), (b.x1, b.y1)), ((b.x1, b.y1), (b.x0, b.y1)), ((b.x0, b.y1), (b.x0, b.y0))):
+            k = tuple(sorted((tuple(round(q, 2) for q in a), tuple(round(q, 2) for q in c))))
+            if k in seen: continue
+            seen.add(k)
+            try: v.makeCosmeticLine3D(V(a[0] * IN, a[1] * IN, z * IN), V(c[0] * IN, c[1] * IN, z * IN), 2, 0.18)
+            except Exception: pass
+    P.callouts(v, src + corner)
+    back = [o for o in src if o.Label.endswith("Back Rail")]; outer = [o for o in src if o.Label.endswith("Outer Rail Y")]
+    L = lambda objs: LET.get(objs[0].Name, "?") if objs else "?"
+    hz = [o for o in corner if "Horizontal" in o.Label]
+    mounts = [o for o in src if "Mount" in o.Label]
+    rails = [o for o in src if o not in mounts]
+    tops = sorted({round(aff(bb[o.Name][5]), 3) for o in rails})
+    P.text(["NOTES",
+            "1. Part letters: cut list, sheet 09.",
+            f"2. Tops of all rails and joists flush at {', '.join(frac(t) for t in tops)} above the floor",
+            "    (leveling feet screwed fully in). The leg mounts' bevels: sheet 07.",
+            "3. Dimensions are clear gaps between members and the insets at the leg",
+            "    mounts that leave room for the face-mount joist hangers.",
+            "4. Check the frame square by the diagonal before fixing the plywood." if lvl == "frame1" else None,
+            f"{'5' if lvl == 'frame1' else '4'}. Corner post {L(post)} (sheet 05{', not drawn here' if lvl == 'frame1' else ''}): tight in the corner",
+            f"    against back rail {L(back)} and outer rail {L(outer)}." + (f" Truss horizontals {', '.join(LET.get(o.Name, '') for o in hz)} continue the" if hz else ""),
+            "    back sister and run toward the front along the outer rail." if hz else None,
+            f"{'6' if lvl == 'frame1' else '5'}. Dashed: plywood panel edges and seams (sheet 08).",
+            ("    Seam block " + ", ".join(LET.get(o.Name, "") for o in src if "Seam" in o.Label) + " (under the seam) sits against the inner rail.") if any("Seam" in o.Label for o in src) else None,
+            f"{'7' if lvl == 'frame1' else '6'}. Leg ladders (sheet 04) bolt to the leg mounts' outside faces."], 292, 244)
     return P
 
 
-def frame1_extra(P, v, by, z):
-    """Wing B Brace: its distance from the Outer Rail Y's inner face, dimensioned across the bay"""
-    br, rail = by.get("Frame 1 Wing B Brace"), by.get("Frame 1 Outer Rail Y")
-    if not (br and rail): return
-    b, r = br.Shape.BoundBox, rail.Shape.BoundBox
-    pa, pb = V(b.XMax, b.YMax, z), V(r.XMin, b.YMax, z)
-    _, w = P.proj(v, V(b.XMax, b.Center.y, z))
-    P.wdim(v, pa, pb, "DistanceX", w * v.Scale)
+def height_chain(P, v, objs, side, extra=(), rows_out=0, overall=True):
+    """heights above the floor: one chain through the bottoms and tops of `objs` (+ extra world points), at the floor
+    side of the view"""
+    pts = list(extra)
+    for o in objs:
+        b = o.Shape.BoundBox
+        pts += [V(b.XMin, b.YMin, b.ZMin), V(b.XMin, b.YMin, b.ZMax), V(b.XMax, b.YMax, b.ZMin), V(b.XMax, b.YMax, b.ZMax),
+                V(b.XMin, b.YMax, b.ZMin), V(b.XMin, b.YMax, b.ZMax), V(b.XMax, b.YMin, b.ZMin), V(b.XMax, b.YMin, b.ZMax)]
+    return P.chain(v, "DistanceY", side, only=pts, rows_out=rows_out, overall=overall, min_gap=0.4)
 
 
-def ladder_page_view(P, d, grp, dr, xd, x, top, cap, s, side_dir, side_xd, sx):
+def hole_heights(P, v, hl):
+    """heights of the holes in posts / uprights, from the part's bottom end (where you measure from when drilling):
+    a chain next to the part, on its side toward the middle of the view. Holes in rails are at mid-depth (noted)."""
+    (xd, yd, du, dv), _, _ = P.meta[v.Name]
+    s = v.Scale
+    lo_u, hi_u, _, _ = P.box(v)
+    mid = (lo_u + hi_u) / 2
+    by = {}
+    for c, o in hl:
+        by.setdefault(o.Name, [o, []])[1].append(c)
+    for o, cs in by.values():
+        pts = [q.Point for q in o.Shape.Vertexes]
+        us = [p.dot(xd) + du for p in pts]; ws = [p.dot(yd) for p in pts]
+        if max(ws) - min(ws) < 2 * (max(us) - min(us)): continue        # not a post: mid-depth holes
+        inner = max(us) if abs(max(us) - mid) < abs(min(us) - mid) else min(us)
+        sgn = 1 if inner == max(us) else -1
+        P0 = min([p for p in pts if abs(p.dot(xd) + du - inner) < 0.5], key=lambda p: p.dot(yd))
+        chain = [P0] + sorted(cs, key=lambda c: c.dot(yd))
+        P.row(v, [(P.vidx(v, a), P.vidx(v, b)) for a, b in zip(chain, chain[1:])], "DistanceY", inner * s + sgn * 6)
+
+
+def ladder_page_view(P, d, grp, dr, xd, x, top, cap, s, side_dir, side_xd, sx, hole_side):
     """outside elevation of one leg ladder + its side view (shows the cleats on the inner face)"""
     w, h = extent(grp, dr, xd)
-    v = P.view(grp, dr, xd, s, x, top - h * s / 2, cap + " - outside elevation, 1:16", cap_drop=2 * ROW + 4)
-    boxes = [o for o in grp if o.WoodKind == "box"]
-    pts = []
-    for o in boxes:
-        b = o.Shape.BoundBox
-        pts += [V(b.XMin, b.YMin, b.ZMin), V(b.XMin, b.YMin, b.ZMax), V(b.XMax, b.YMax, b.ZMin), V(b.XMax, b.YMax, b.ZMax)]
-    P.chain(v, "DistanceY", "left", only=pts, min_gap=1.0)
+    v = P.view(grp, dr, xd, s, x, top - h * s / 2, cap + " - outside elevation, 1:12", cap_drop=2 * ROW + 6)
     posts = [o for o in grp if "Post" in o.Label]
+    frame = [o for o in grp if "Cleat" not in o.Label and "Brace" not in o.Label]
+    hl = P.holes(v, grp)
+    P.hole_dims(v, hl)
+    pb = min(posts, key=lambda o: o.Shape.BoundBox.ZMin).Shape.BoundBox
+    floor_pt = V(pb.XMin, pb.YMin, pb.ZMin)
+    height_chain(P, v, frame, "left" if hole_side == "right" else "right")
+    hole_heights(P, v, hl)
     pp = []
     for o in posts:
         b = o.Shape.BoundBox
         pp += [V(b.XMin, b.YMin, b.ZMin), V(b.XMax, b.YMax, b.ZMin)]
     P.chain(v, "DistanceX", "below", only=pp)
-    # shelf brace: where its bottom meets the tall post, and the shelf stretcher's free end
-    br = [o for o in grp if "Shelf Brace" in o.Label]
     st = [o for o in grp if "Shelf Stretcher" in o.Label]
-    tall = max(posts, key=lambda o: o.Shape.BoundBox.ZLength)
-    if br and st:
-        bb, sb, tb = br[0].Shape.BoundBox, st[0].Shape.BoundBox, tall.Shape.BoundBox
-        fl = [V(tb.XMin, tb.YMin, tb.ZMin), V(tb.XMax, tb.YMax, tb.ZMin)]
-        bpts = [q.Point for q in br[0].Shape.Vertexes if abs(q.Point.z - bb.ZMin) < 0.5]
-        P.chain(v, "DistanceY", "right", only=fl + bpts + [q.Point for q in st[0].Shape.Vertexes if abs(q.Point.z - sb.ZMin) < 0.5])
+    if st:
+        sb = st[0].Shape.BoundBox
         P.chain(v, "DistanceX", "above", only=[q.Point for q in st[0].Shape.Vertexes if abs(q.Point.z - sb.ZMax) < 0.5])
-    P.balloons(v, grp, side="right", gap=34)
-    # side view: cleats
+    P.callouts(v, [o for o in grp if "Cleat" not in o.Label], sides=("left", "right"))
+    # side view: the cleats on the inner face, located by their high (inner) edge
     w2, h2 = extent(grp, side_dir, side_xd)
-    v2 = P.view(grp, side_dir, side_xd, s, sx, top - h2 * s / 2, cap + " - side, 1:16", cap_drop=2 * ROW + 4)
+    v2 = P.view(grp, side_dir, side_xd, s, sx, top - h2 * s / 2, cap + " - side, 1:12", cap_drop=2 * ROW + 6)
     cl = [o for o in grp if "Cleat" in o.Label]
-    cpts = [V(tall.Shape.BoundBox.XMin, tall.Shape.BoundBox.YMin, tall.Shape.BoundBox.ZMin)]
-    for o in cl:                             # bottom and top (high, inner edge of the bevel) of each cleat
-        cb = o.Shape.BoundBox
-        cpts += [q.Point for q in o.Shape.Vertexes if abs(q.Point.z - cb.ZMin) < 0.01 or abs(q.Point.z - cb.ZMax) < 0.01]
-    P.chain(v2, "DistanceY", "right", only=cpts, min_gap=1.0)
-    P.balloons(v2, cl, side="right", gap=34)
+    tops = [max(o.Shape.Vertexes, key=lambda q: (q.Point.z, q.Point.dot(side_xd))).Point for o in cl]
+    P.chain(v2, "DistanceY", "left", only=[floor_pt] + tops, overall=False)
+    P.callouts(v2, cl, sides=("right",))
     return v, v2
 
 
 def page_legs(d):
     P = Page(d, "04 Legs", "Leg ladders")
-    s = 1 / 16
+    s = 1 / 12
     l1, l2 = (parts(d, lambda o, g=g: o.Level == g) for g in ("leg1", "leg2"))
-    ladder_page_view(P, d, l1, V(-1, 0, 0), V(0, -1, 0), 72, 246, "Leg 1", s, V(0, -1, 0), V(1, 0, 0), 166)
-    ladder_page_view(P, d, l2, V(0, -1, 0), V(1, 0, 0), 266, 246, "Leg 2", s, V(1, 0, 0), V(0, 1, 0), 354)
-    rows = [["", "Part", "Stock", "Cut length", "Bottom", "Top"]]
-    for o in sorted(l1 + l2, key=lambda o: LET.get(o.Name, "")):
-        b = bbin(o)
-        rows.append([LET.get(o.Name, ""), o.Label, o.Stock, frac(o.CutLength.Value / IN), frac(aff(b[2])), frac(aff(b[5]))])
-    tw, th = P.table("legs", rows, [7, 34, 23, 15, 13, 13], 24, 124, size=2.2, rowh=3.4)
-    def tall_edge(o):
-        posts = [p for p in (l1 if o in l1 else l2) if "Post" in p.Label]
-        t = max(posts, key=lambda p: p.Shape.BoundBox.ZLength).Shape.BoundBox
-        lad = (l1 if o in l1 else l2)
-        lb = [p.Shape.BoundBox for p in lad]
-        if t.XLength > t.YLength:                     # ladder in the xz plane (Leg 2): tall post at one x end
-            far = max(b.XMax for b in lb) if t.XMax >= max(b.XMax for b in lb) - 0.1 else min(b.XMin for b in lb)
-            return 0, far, "tall post outside edge"
-        far = max(b.YMax for b in lb) if t.YMax >= max(b.YMax for b in lb) - 0.1 else min(b.YMin for b in lb)
-        return 1, far, "tall post outside edge"
-    hr = [["Bolt", "Through", "Height", "Position", "Length"]] + holes(d, l1 + l2, ref_edge=tall_edge)
-    hw_, hh = P.table("holes", hr, [24, 34, 11, 42, 10], 134, 124, size=2.1, rowh=3.3)
-    P.text(["Heights above the floor. 3/8\" bolt holes: table above (desk bolts drill when fitting the desk).",
-            "1. Lay the two posts flat, outside face down, tall post where it is drawn",
-            "    (Leg 1: on the left, Leg 2: on the right, each seen from outside).",
-            "2. Glue + screw the upper and lower stretchers between the posts at the heights",
-            "    shown (pocket screws, 2 per end); check the ladder is square (equal diagonals).",
-            "3. Shelf stretcher: against the tall post's inner edge, flush with its top (2 pocket screws).",
-            "4. Shelf brace: 45 deg both ends, under the shelf stretcher's free end, down to the tall post.",
-            "5. Cleats (sheet 07): glue + 4 screws each to the inner face, bevel up and sloping",
-            "    toward the ladder. Side-view heights go to the cleat's high (inner) edge."], 268, 124, size=2.2)
+    ladder_page_view(P, d, l1, V(-1, 0, 0), V(0, -1, 0), 96, 238, "Leg 1", s, V(0, -1, 0), V(1, 0, 0), 182, "right")
+    ladder_page_view(P, d, l2, V(0, -1, 0), V(1, 0, 0), 291, 238, "Leg 2", s, V(1, 0, 0), V(0, 1, 0), 387, "left")
+    P.text(["NOTES",
+            "1. Part letters: cut list, sheet 09. Heights are above the floor (feet screwed fully in).",
+            "2. Bolt holes 25/64\" (3/8\" bolts): through the stretchers at mid-depth, located from the",
+            "    stretcher end; desk-mount holes on the post centrelines, from the post's bottom end.",
+            "3. Lay the two posts flat, outside face down. Glue + screw the upper and lower stretchers",
+            "    between them (pocket screws, 2 per end); check square by equal diagonals.",
+            "4. Shelf stretcher: against the tall post's inner edge, flush with its top (2 pocket screws).",
+            "5. Shelf brace: 45 deg both ends (sheet 07), under the shelf stretcher's free end.",
+            "6. Cleats (side views, sheet 07): glue + 4 screws each to the inner face, bevel up, sloping",
+            "    toward the ladder; heights to the high (inner) edge. L1 cleats run the full ladder",
+            "    width; L2 cleats start flush with the tall post's outside edge."], 24, 80, size=2.3)
     return P
 
 
@@ -626,22 +893,22 @@ def page_accdesk(d):
     src = parts(d, lambda o: o.Level in ("accdesk", "top3"))
     if not src: return P
     s = 1 / 8
-    for dr, xd, x, cap, bside in ((V(1, 0, 0), V(0, 1, 0), 95, "Side, from the right", "left"),
-                                  (V(0, -1, 0), V(1, 0, 0), 222, "Front", "right")):
+    for dr, xd, x, cap in ((V(1, 0, 0), V(0, 1, 0), 92, "Side, from the right"), (V(0, -1, 0), V(1, 0, 0), 214, "Front")):
         w, h = extent(src, dr, xd)
-        v = P.view(src, dr, xd, s, x, 250 - 22 - h * s / 2, cap + ", 1:8")
-        pts = [V(b.XMin, b.YMin, z) for o in src for b in [o.Shape.BoundBox] for z in (b.ZMin, b.ZMax)] + \
-              [V(b.XMax, b.YMax, z) for o in src for b in [o.Shape.BoundBox] for z in (b.ZMin, b.ZMax)]
-        P.chain(v, "DistanceY", "left", only=pts, min_gap=0.5)
+        bot = min(o.Shape.BoundBox.ZMin for o in src) / IN
+        hh = h * s + (bot - FLOOR) * IN * s                      # the floor line is drawn below the parts
+        v = P.view(src, dr, xd, s, x, 236 - h * s / 2, cap + ", 1:8", cap_drop=(bot - FLOOR) * IN * s + ROW + 2)
+        us = [q.Point for o in src for q in o.Shape.Vertexes]
+        lo = min(us, key=lambda p: p.dot(xd)); hi = max(us, key=lambda p: p.dot(xd))
+        fl = P.floor_ref(v, [lo, hi])
         P.chain(v, "DistanceX", "above", min_gap=0.5)
-        if dr.x: P.balloons(v, src, side="right", gap=20)
-    # Bottom / Top above the floor: the views' height chain starts at the lowest part (the inner upright), which
-    # stands 1 1/2" off the floor, so the chain alone can't place the mount.
-    rows = [["", "Part", "Stock", "Cut length", "Bottom", "Top"]]
-    for o in sorted(src, key=lambda o: LET.get(o.Name, "")):
-        b = o.Shape.BoundBox
-        rows.append([LET.get(o.Name, ""), o.Label, o.Stock, frac(o.CutLength.Value / IN), frac(aff(b.ZMin / IN)), frac(aff(b.ZMax / IN))])
-    tw, th = P.table("accdesk", rows, [7, 38, 28, 15, 14, 14], 296, 252, size=2.4, rowh=3.9)
+        if dr.x:
+            height_chain(P, v, src, "left", extra=[fl[0]])
+        else:
+            hl = P.holes(v, src)
+            P.hole_dims(v, hl)
+            hole_heights(P, v, hl)
+            P.callouts(v, src, sides=("left", "right"))
     posts = parts(d, lambda o: o.Level == "leg2" and "Post" in o.Label)
     place = []
     for o in src:
@@ -649,22 +916,24 @@ def page_accdesk(d):
         ob = o.Shape.BoundBox
         pst = min(posts, key=lambda p_: abs(p_.Shape.BoundBox.Center.x - ob.Center.x))
         pb = pst.Shape.BoundBox
-        place.append(f"{LET.get(o.Name, '')} {o.Label.replace('Acc Mount ', '')}: {frac((ob.XMin - pb.XMin) / IN)} in from "
-                     f"{pst.Label}'s left face")
-    desk = [o for o in src if o.Level == "top3"]
-    P.text(["Bottom / Top are heights above the floor. The views' height chain starts at",
-            "the inner upright's bottom, 1 1/2\" above the floor.",
-            "Both brackets bolt to the Leg 2 posts' front faces with 2 x 3/8\"-16 x 5\" bolts each:",
-            "heads inside the bench, tee-nuts in the uprights. Nothing is glued to the leg.",
-            "Outer bolts at 30 1/2\" and 40\" above the floor; inner bolts at 4\" and 18\" (sheet 04).",
-            "Arms sit on top of the uprights' square-cut ends: glue + 2 x #10 x 3\" screws down",
-            "through the arm into each upright.",
-            "Braces: 45 deg both ends (sheet 07), glue + 2 screws per end.",
-            "1x2 apron glued and screwed under the front edge; arm ends screw into it.",
-            "Top: 1/2\" ply, screwed down to both arms (ties the brackets sideways).",
-            "Remove the desk before taking Leg 2 off. Checks: docs/calc/results_accessory_desk.md.",
-            "Uprights on the posts' front faces: " + "; ".join(sorted(place)) + ".",
-            "The desk top is flush with the apron front and stops 1/16\" short of the posts."], 296, 252 - th - 6)
+        place.append(f"{LET.get(o.Name, '')}: {frac((ob.XMin - pb.XMin) / IN)} in from {LET.get(pst.Name, '')} {pst.Label}'s left face")
+    P.text(["NOTES",
+            "1. Part letters: cut list, sheet 09. Heights are above the floor",
+            "    (dash-dot line).",
+            "2. Both brackets bolt to the Leg 2 posts' front faces, 2 x 3/8\"-16 x 5\"",
+            "    bolts each: heads inside the bench, tee-nuts in the uprights.",
+            "    Nothing is glued to the leg. Holes 25/64\" on the upright",
+            "    centrelines, located from the upright's bottom end.",
+            "3. Uprights on the posts' front faces:",
+            *["    " + t + ";" for t in place],
+            "4. Arms sit on the uprights' square-cut ends: glue + 2 x #10 x 3\"",
+            "    screws down through the arm into each upright.",
+            "5. Braces: 45 deg both ends (sheet 07), glue + 2 screws per end.",
+            "6. 1x2 apron glued and screwed under the front edge.",
+            "7. Top: 1/2\" ply, flush with the apron front, 1/16\" short of the",
+            "    posts; screwed down to both arms (ties the brackets sideways).",
+            "8. Remove the desk before taking Leg 2 off.",
+            "    Checks: docs/calc/results_accessory_desk.md."], 300, 244, size=2.4)
     return P
 
 
@@ -675,48 +944,43 @@ def page_corner(d):
     s = 1 / 12
     post = [o for o in src if "Post" in o.Label][0]
     pb = post.Shape.BoundBox
-    floor_pts = [V(pb.XMin, pb.YMin, pb.ZMin), V(pb.XMax, pb.YMax, pb.ZMin), V(pb.XMin, pb.YMax, pb.ZMin), V(pb.XMax, pb.YMin, pb.ZMin)]
-    specs = [(V(0, -1, 0), V(1, 0, 0), 70, "From the front (truss X)", lambda o: "Y " not in o.Label and "Outer" not in o.Label),
-             (V(-1, 0, 0), V(0, -1, 0), 175, "From inside the bench, looking right (truss Y)", lambda o: "X " not in o.Label and "Back" not in o.Label)]
+    floor_pt = V(pb.XMin, pb.YMin, pb.ZMin)
+    # each elevation shows the post and one truss only, seen from the side where that truss is not behind the other one
+    specs = [(V(0, 1, 0), V(-1, 0, 0), 72, "From behind (truss X)", lambda o: "Y " not in o.Label and "Outer" not in o.Label),
+             (V(1, 0, 0), V(0, 1, 0), 196, "From the right, outside (truss Y)", lambda o: "X " not in o.Label and "Back" not in o.Label)]
     for dr, xd, x, cap, sel in specs:
-        w, h = extent(src, dr, xd)
-        v = P.view(src, dr, xd, s, x, 240 - h * s / 2, cap + ", 1:12", cap_drop=ROW + 4)
-        pts = list(floor_pts)
-        for o in src:
-            pts += [q.Point for q in o.Shape.Vertexes]
-        P.chain(v, "DistanceY", "left", only=pts, min_gap=1.0)
-        hz = [o for o in src if "Horizontal" in o.Label and sel(o)]
+        one = [o for o in src if sel(o)]
+        w, h = extent(one, dr, xd)
+        v = P.view(one, dr, xd, s, x, 236 - h * s / 2, cap + ", 1:12", cap_drop=ROW + 4)
+        hl = P.holes(v, one)
+        P.hole_dims(v, hl)
+        hz = [o for o in one if "Horizontal" in o.Label]
         hpts = [V(pb.XMin, pb.YMin, pb.ZMax), V(pb.XMax, pb.YMax, pb.ZMax), V(pb.XMin, pb.YMax, pb.ZMax), V(pb.XMax, pb.YMin, pb.ZMax)]
         for o in hz:
             hpts += [q.Point for q in o.Shape.Vertexes]
         P.chain(v, "DistanceX", "above", only=hpts, overall=False)
-        cl = [o for o in src if "Cleat" in o.Label and sel(o)]
-        cpts = []
-        for o in cl:
-            cpts += [q.Point for q in o.Shape.Vertexes]
+        cl = [o for o in one if "Cleat" in o.Label]
+        cpts = [q.Point for o in cl for q in o.Shape.Vertexes]
         P.chain(v, "DistanceX", "below", only=cpts + [V(pb.XMin, pb.YMin, pb.ZMin), V(pb.XMax, pb.YMax, pb.ZMin)], overall=False)
-        P.balloons(v, [o for o in src if sel(o)], side="right", gap=12)
+        height_chain(P, v, [post] + cl + hz, "left", extra=[c for c, _ in hl if post.Shape.BoundBox.isInside(c)])
+        P.callouts(v, one, sides=("right",))
     # top view + iso
     w, h = extent(src, V(0, 0, 1), V(1, 0, 0))
-    vt = P.view(src, V(0, 0, 1), V(1, 0, 0), s, 255, 235 - h * s / 2, "From above, 1:12")
+    vt = P.view(src, V(0, 0, 1), V(1, 0, 0), s, 330, 228 - h * s / 2, "From above, 1:12")
     P.chain(vt, "DistanceX", "above", only=[V(pb.XMin, pb.YMax, pb.ZMax), V(pb.XMax, pb.YMax, pb.ZMax)] +
             [V(o.Shape.BoundBox.XMin, o.Shape.BoundBox.YMax, 0) for o in src if "X " in o.Label or "Back" in o.Label], overall=True)
     P.chain(vt, "DistanceY", "right", only=[V(pb.XMax, pb.YMin, pb.ZMax), V(pb.XMax, pb.YMax, pb.ZMax)] +
             [V(o.Shape.BoundBox.XMax, o.Shape.BoundBox.YMin, 0) for o in src if "Y " in o.Label or "Outer" in o.Label], overall=True)
-    vi = P.view(src, V(-1, -1, 1).normalize(), V(1, -1, 0).normalize(), 1 / 16, 255, 120, "Isometric, 1:16")
-    rows = [["", "Part", "Stock", "Cut length", "Bottom", "Top"]]
-    for o in sorted(src, key=lambda o: LET.get(o.Name, "")):
-        b = bbin(o)
-        rows.append([LET.get(o.Name, ""), o.Label, o.Stock, frac(o.CutLength.Value / IN), frac(aff(b[2])), frac(aff(b[5]))])
-    tw, th = P.table("corner", rows, [7, 38, 22, 15, 13, 13], 302, 252, size=2.2, rowh=3.5)
-    hr = [["Bolt", "Through", "Height", "Position", "Length"]] + holes(d, src)
-    hw_, hh = P.table("holes", hr, [24, 30, 11, 33, 10], 302, 252 - th - 6, size=2.0, rowh=3.3)
-    P.text(["Heights above the floor; 3/8\" bolt holes: table above.",
-            "The post stands on a leveling foot; its top is 1/2\" under the level-2 plywood.",
-            "One glued + screwed assembly (#10 x 3\" structural screws), built flat on a bench:",
-            "cleats to the post (2 each), braces to the cleats (2), brace plumb ends to the",
-            "post (2), horizontals to the braces and to the post (2 each).",
-            "Truss angles and cut lengths: sheet 07."], 302, 252 - th - 6 - hh - 4, size=2.1)
+    vi = P.view(src, V(-1, -1, 1).normalize(), V(1, -1, 0).normalize(), 1 / 16, 322, 128, "Isometric, 1:16")
+    P.text(["NOTES",
+            "1. Part letters: cut list, sheet 09. Heights are above the floor.",
+            "2. The post stands on a leveling foot; its top is 1/2\" under the level-2 plywood.",
+            "3. Bolt holes 25/64\" (3/8\" bolts), drilled through the post from the rails at assembly;",
+            "    the pairs at each level are offset 1\" in height so the crossing bolts clear.",
+            "4. One glued + screwed assembly (#10 x 3\" structural screws), built flat on a bench:",
+            "    cleats to the post (2 each), braces to the cleats (2), brace plumb ends to the",
+            "    post (2), horizontals to the braces and to the post (2 each).",
+            "5. Truss angles and cut lengths: sheet 07."], 24, 76, size=2.4)
     return P
 
 
@@ -843,7 +1107,7 @@ def page_shaped(d):
 
 
 def page_plywood(d):
-    P = Page(d, "08 Plywood", "Plywood panels (tops 23/32\", desk 1/2\")")
+    P = Page(d, "08 Plywood", "Plywood panels")
     tops = sorted(parts(d, lambda o: o.Level.startswith("top")), key=lambda o: o.Label)
     s = 1 / 24
     items = []
@@ -851,7 +1115,11 @@ def page_plywood(d):
         w, h = extent([o], V(0, 0, 1), V(1, 0, 0))
         cap = f"{LET.get(o.Name, '')}: {o.Label} 1:24"
         items.append((o.Name, w * s + 34, h * s + 30, o, w, h, cap))
-    pos = pack([(k, W, H) for k, W, H, *_ in items], (22, 20, 250, 252), keepout=TITLE)
+    pos = pack([(k, W, H) for k, W, H, *_ in items], (22, 20, 262, 252), keepout=(150, 0, 432, 128))
+    fixed = {"Table 1 A": (86, 221), "Table 2 A": (208, 229), "Table 2 B": (47, 140), "Accessory Desk": (110, 160),
+             "Table 1 B": (110, 108), "Table 1 C": (110, 58)}     # hand layout; detail A bottom right, diagram top right
+    if all(o.Label in fixed for *_, o, w, h, cap in items):
+        pos = {k: fixed[o.Label] for k, W, H, o, w, h, cap in items}
     for k, W, H, o, w, h, cap in items:
         cx, cy = pos[k]
         v = P.view([o], V(0, 0, 1), V(1, 0, 0), s, cx + 12, cy - 6, cap)
@@ -884,11 +1152,13 @@ def page_plywood(d):
     img = os.path.join(PROJ, "renders", "cut_sheets.png")
     if os.path.exists(img):
         im = d.addObject("TechDraw::DrawViewImage", "SheetLayout"); P.page.addView(im)
-        im.ImageFile = img; im.Width = 104; im.Height = 136; im.X = 340; im.Y = 180
+        im.ImageFile = img; im.X = 341; im.Y = 182
+        try: im.Scale = 0.84                     # 1560 x 1690 px renders ~148 mm wide at scale 1
+        except Exception: pass
     P.text(["Face grain runs along each panel's long side.", "Sheet 1 = level 1 (1A, 1B, 1C), sheet 2 = level 2 (2A, 2B).",
-            "Corner-post hole: square, centred on the post, so it sits the same",
-            "distance in from both edges (dimensioned at the hole).",
-            "Cutting diagram from docs/calc/cut_sheets.py, 1/8\" kerf."], 266, 96)
+            "Corner-post hole: 1/32 - 3/32 clear of the post all round",
+            "(edges on the 1/16 grid; dimensioned at the hole).",
+            "Cutting diagram from docs/calc/cut_sheets.py, 1/8\" kerf."], 272, 108)
     return P
 
 
@@ -906,7 +1176,7 @@ def hole_detail(P, v, o, hole, edge, right, back, scale=1 / 4):
         dv.BaseView = v; dv.Source = v.Source; dv.Direction = v.Direction; dv.XDirection = v.XDirection
         dv.AnchorPoint = V(au - ou, aw - ow, 0); dv.Radius = r; dv.ScaleType = "Custom"; dv.Scale = scale
         dv.Reference = "A"
-        dv.X, dv.Y = 205, 72
+        dv.X, dv.Y = 206, 104
         P.d.recompute(); wait(dv)
         vs = vertices(dv)
         if not vs: return None
@@ -915,7 +1185,7 @@ def hole_detail(P, v, o, hole, edge, right, back, scale=1 / 4):
         P.meta[dv.Name] = ((xd, yd, du - (au - ou) - ou, dvv - (aw - ow) - ow), vs, v.Source)
         c = P.d.addObject("TechDraw::DrawViewAnnotation", "Caption"); P.page.addView(c)
         c.Text = [f"Detail A: corner-post hole in {LET.get(o.Name, '')} {o.Label}, 1:4"]; c.TextSize = CAP_FS
-        c.X, c.Y = 205, 72 - r * scale - 7
+        c.X, c.Y = 206, 104 - r * scale - 7
         return dv
     except Exception:
         return None
@@ -933,17 +1203,85 @@ def nest(cuts):
     return boards
 
 
+BOARD_COLW = [10, 40]                     # board list: letter, part (mm)
+BOARD_ROWH = 3.6
+
+
+def board_rows(d, page, only=None):
+    """[["Board", "Part"], [letter, part label], ...] for the wooden parts drawn on a page (optionally only those whose
+    label contains `only`), in letter order"""
+    objs = {}
+    for v in page.Views:
+        if v.TypeId in ("TechDraw::DrawViewPart", "TechDraw::DrawViewDetail"):
+            for s in v.Source:
+                if hasattr(s, "WoodPart") and (only is None or only in s.Label): objs[s.Name] = s
+    rows = sorted(objs.values(), key=lambda o: (len(LET.get(o.Name, "")), LET.get(o.Name, "")))
+    return [["Board", "Part"]] + [[LET.get(o.Name, ""), o.Label] for o in rows]
+
+
+def add_board_list(d, page, key, left, top, only=None, size=None):
+    """a "Board / Part" table on a page (sheet "Table <nn> <key>"), top-left corner at (left, top) page mm"""
+    rows = board_rows(d, page, only)
+    lbl = f"Table {page.Label.split()[0]} {key}"
+    sh = d.addObject("Spreadsheet::Sheet", "Tbl"); sh.Label = lbl
+    for r, row in enumerate(rows, 1):
+        for c, val in zip("AB", row):
+            sh.set(f"{c}{r}", "'" + str(val))
+        sh.setRowHeight(str(r), int(round(BOARD_ROWH / 0.26458)))
+    for c, w in zip("AB", BOARD_COLW):
+        sh.setColumnWidth(c, int(round(w / 0.26458)))
+    sh.setStyle("A1:B1", "bold")
+    d.recompute()
+    ref = [v for v in d.Objects if v.TypeId == "TechDraw::DrawViewSpreadsheet"]
+    sv = d.addObject("TechDraw::DrawViewSpreadsheet", "TblView"); page.addView(sv)
+    sv.Source = sh; sv.CellStart = "A1"; sv.CellEnd = f"B{len(rows)}"
+    sv.TextSize = size or (ref[0].TextSize if ref else 2.3 * 3.5)
+    if ref: sv.Font = ref[0].Font
+    W, H = sum(BOARD_COLW), BOARD_ROWH * len(rows)
+    sv.X = left + W / 2; sv.Y = top - H / 2
+    d.recompute()
+    return sv
+
+
+def refresh_board_lists(d):
+    """update every board list in place (contents only) from the parts now drawn on its page"""
+    for sh in [o for o in d.Objects if o.TypeId == "Spreadsheet::Sheet" and re.match(r"Table \d\d boards", o.Label)]:
+        page = [p for p in d.Objects if p.TypeId == "TechDraw::DrawPage" and p.Label[:2] == sh.Label.split()[1]]
+        sv = [v for v in d.Objects if v.TypeId == "TechDraw::DrawViewSpreadsheet" and v.Source == sh]
+        if not page or not sv: continue
+        only = {"boards leg1": "Leg 1", "boards leg2": "Leg 2"}.get(" ".join(sh.Label.split()[2:]))
+        rows = board_rows(d, page[0], only)
+        rh = sh.getRowHeight("2") if rows[1:] else sh.getRowHeight("1")
+        for r in range(1, 200):
+            for c in "AB":
+                try: sh.clear(f"{c}{r}")
+                except Exception: pass
+        for r, row in enumerate(rows, 1):
+            for c, val in zip("AB", row):
+                sh.set(f"{c}{r}", "'" + str(val))
+            if r > 1: sh.setRowHeight(str(r), rh)
+        sh.setStyle("A1:B1", "bold")
+        sv[0].CellEnd = f"B{len(rows)}"
+    d.recompute()
+
+
+def data_page(d, name, title):
+    """the page object for a data sheet: refreshed in place unless it is missing or REBUILD is set"""
+    have = any(o.TypeId == "TechDraw::DrawPage" and o.Label[:3] == name[:3] for o in d.Objects)
+    return KeepPage(d, name, title) if have and not REBUILD else Page(d, name, title)
+
+
 def page_cutlist(d):
-    P = Page(d, "09 Cut list", "Cut list and board nesting")
+    P = data_page(d, "09 Cut list", "Cut list and board nesting")
     rows = {}
     for o in parts(d):
-        rows.setdefault((o.Stock, round(o.CutLength.Value / IN * 16) / 16), []).append(o)
+        rows.setdefault((o.Stock, math.floor(o.CutLength.Value / IN * 32 + 1e-6) / 32), []).append(o)  # down to 1/32: never round a cut up
     tbl = [["Letters", "Stock", "Length", "Width", "Qty", "Parts"]]
     for (stock, L), objs in sorted(rows.items(), key=lambda kv: (kv[0][0], -kv[0][1])):
         objs = sorted(objs, key=lambda o: LET.get(o.Name, ""))
         w = ""
         if stock.startswith("Plywood"):
-            b = objs[0].Shape.BoundBox; w = frac(min(b.XLength, b.YLength) / IN)
+            b = objs[0].Shape.BoundBox; w = frac(math.floor(min(b.XLength, b.YLength) / IN * 32 + 1e-6) / 32)
         tbl.append([", ".join(LET.get(o.Name, "") for o in objs), stock, frac(L), w, str(len(objs)), ", ".join(o.Label for o in objs)])
     tw, th = P.table("cutlist", tbl, [22, 32, 15, 12, 8, 150], 28, 252, size=2.4, rowh=3.9)
     cuts = [(L, LET.get(o.Name, "")) for (stock, L), objs in rows.items() if stock.startswith("2x4") for o in objs]
@@ -959,7 +1297,7 @@ def page_cutlist(d):
             (f"     and cleats ({' + '.join(f'{t} {frac(c)}' for c, t in p8)}).") if p8 else None,
             ("4x4: " + ", ".join(f"{t} {frac(c)}" for c, t in p4) + " from one 8-ft 4x4.") if p4 else None,
             "Plywood: one 4x8 sheet per level, see sheet 08.", "Write each part's letter on it as you cut it.",
-            "Buy one or two spare 2x4s for defects. Hardware: sheet 10."], 185, 252 - th - 8)
+            "Buy one or two spare 2x4s for defects. Hardware: sheet 10."], 272, 252, size=2.3)
     return P, len(boards)
 
 
@@ -974,7 +1312,7 @@ def bom(d, n_boards):
     pl = ", planed" if VARIANT else ""
     lumber = [[f"8-ft 2x4 (SPF){pl}", f"{n_boards} + 2 spare", "sheet 09 nesting" + (": plane all to 1 1/4 x 3 1/4" if VARIANT else "")],
               ["8-ft 2x8", "1", "leg mounts + leg cleats, ripped 15 deg" + (" (plane to 1 1/4 thick first)" if VARIANT else "")],
-              ["8-ft 4x4", "1" if cnt(lambda o: o.Stock.startswith("4x4")) else "0", "corner post + 7\" seam block (L2)" + (", planed to 3 1/4 x 3 1/4" if VARIANT else "")],
+              ["8-ft 4x4", "1" if cnt(lambda o: o.Stock.startswith("4x4")) else "0", "corner post + " + " + ".join(frac(o.CutLength.Value / IN) for o in wood if o.Stock.startswith("4x4") and "Post" not in o.Label) + " seam block (L2)" + (", planed to 3 1/4 x 3 1/4" if VARIANT else "")],
               ["1x2", "1 x 4 ft" if cnt(lambda o: o.Stock == "1x2") else "0", "accessory desk apron"],
               ["Plywood 23/32\" 4x8", "2", "level-1 and level-2 tops"],
               ["Plywood 1/2\"", "30 x 19 in (2x4 ft panel)" if cnt(lambda o: o.Level == "top3") else "0", "accessory desk top"],
@@ -1054,7 +1392,7 @@ def bom(d, n_boards):
 
 
 def page_bom(d, n_boards):
-    P = Page(d, "10 Bill of materials", "Bill of materials - lumber and hardware")
+    P = data_page(d, "10 Bill of materials", "Bill of materials - lumber and hardware")
     lumber, hw, screws = bom(d, n_boards)
     tw, th = P.table("lumber", [["Lumber", "Qty", "For"]] + lumber, [44, 40, 60], 28, 252, size=2.4, rowh=3.9)
     hw = [[a, b, (c if len(c) < 70 else c[:66] + " ...")] for a, b, c in hw]
@@ -1074,34 +1412,73 @@ def page_bom(d, n_boards):
     return P
 
 
-def build():
-    d = doc()
+def letters(d):
     LET.clear()
     for i, o in enumerate(sorted(parts(d), key=lambda o: (ORDER.index(o.Level) if o.Level in ORDER else 99, o.Label))):
         LET[o.Name] = code(i)
+
+
+def export_page(d, page):
+    """open (the template only draws once the page is open) and export one page"""
+    import TechDrawGui
+    close_tabs([page.Label])                       # this page's tab from earlier runs, or they pile up
+    page.ViewObject.doubleClicked()
+    gui_wait(25)
+    os.makedirs(os.path.join(PDF_DIR, "pages"), exist_ok=True)
+    path = os.path.join(PDF_DIR, "pages", page.Label.replace(" ", "_") + ".pdf")
+    TechDrawGui.exportPageAsPdf(page, path)
+    return path
+
+
+def broken_dims(d):
+    """dimensions that measure nothing or whose references no longer exist"""
+    bad = []
+    for o in d.Objects:
+        if o.TypeId != "TechDraw::DrawViewDimension": continue
+        try:
+            ok = o.References2D and o.getRawValue() > 1e-6
+        except Exception:
+            ok = False
+        if not ok: bad.append(o.Label)
+    return bad
+
+
+def build():
+    d = doc()
+    letters(d)
     out = {}
     n_boards = [0]
     def cut(d):
         r = page_cutlist(d); n_boards[0] = r[1]; return r
     builders = [("01", page_assembly),
-                ("02", lambda d: plan_page(d, "02 Frame 1 plan", "Frame 1 (level 1)", ("frame1",), 0.0, frame1_extra)),
+                ("02", lambda d: plan_page(d, "02 Frame 1 plan", "Frame 1 (level 1)", ("frame1",), 0.0)),
                 ("03", lambda d: plan_page(d, "03 Frame 2 plan", "Frame 2 (level 2)", ("frame2",), 31.25)),
                 ("04", page_legs), ("05", page_corner), ("06", page_accdesk), ("07", page_shaped),
                 ("08", page_plywood), ("09", cut), ("10", lambda d: page_bom(d, n_boards[0]))]
+    if not REBUILD:
+        builders = builders[-2:]                 # data pages only; 01-08 are edited in place
     for o in [o for o in d.Objects if o.Label.startswith("ZZTEST")]:        # scratch objects from manual tests
         try: d.removeObject(o.Name)
         except Exception: pass
     for key, fn in builders:
         try:
             r = fn(d)
-            P = r[0] if isinstance(r, tuple) else r
-            out[key] = P.export()
             if isinstance(r, tuple): out["boards"] = r[1]
         except Exception:
             import traceback
             out[key] = "ERROR " + traceback.format_exc()[-1500:]
+    if not REBUILD: refresh_board_lists(d)
+    exec(open(os.path.join(PROJ, "freecad", "td_tools.py")).read(), ns := {"__name__": "__td__"})
+    d.recompute()
+    for v in [o for o in d.Objects if o.TypeId == "TechDraw::DrawViewPart"]:
+        if any(s.Label.startswith("Floor") for s in v.Source):
+            ns["wait"](v); ns["style_floor"](v)
+    out["broken dimensions"] = broken_dims(d)
     d.save()
     import subprocess, glob, shutil
+    shutil.rmtree(os.path.join(PDF_DIR, "pages"), ignore_errors=True)
+    for page in sorted([o for o in d.Objects if o.TypeId == "TechDraw::DrawPage"], key=lambda p: p.Label):
+        out[page.Label[:2]] = export_page(d, page)
     pages = sorted(glob.glob(os.path.join(PDF_DIR, "pages", "*.pdf")))
     merged = os.path.join(PDF_DIR, f"work-bench-drawings{SUF}.pdf")
     subprocess.run(["pdfunite", *pages, merged], check=True)

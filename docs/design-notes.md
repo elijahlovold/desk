@@ -2,7 +2,7 @@
 
 Model: `wood-work-bench.blend` (Blender displays inches; scene unit scale 1, stored in meters).
 History: the project is a git repo; earlier revisions are in the git history (no more `.blend` backup copies).
-Structural justification: `structural-analysis.md`. Current revision: **rev 4g** (2026-11-29). FreeCAD model, FEM and drawings: `../freecad/README.md`, `drawings/work-bench-drawings.pdf`.
+Structural justification: `structural-analysis.md`. Current revision: **rev 5** (2026-12-05). FreeCAD model, FEM and drawings: `../freecad/README.md`, `drawings/work-bench-drawings.pdf`.
 The rev-4 animation (`renders/corner_removal_rev4-split-post_OBSOLETE.mp4`) shows the split post and no longer matches;
 its keyframes were removed. The two cameras and the floor are kept in the Animation collection for a redo.
 
@@ -19,7 +19,9 @@ its keyframes were removed. The two cameras and the floor are kept in the Animat
 
 - **Footprint:** x −30..60 (90"), y −45..15 (60"). Wing A is x −30..30, y −15..15; wing B is x 30..60, y −45..15.
 - **Level 2** is a 15"-deep L-shelf: y 0..15 along wing A, plus x 45..60 along wing B.
-- **Lumber:** actual sizes throughout, 2x4 = 1.5 × 3.5, 4x4 = 3.5 × 3.5.
+- **Lumber (rev 5): measured sizes,** 2x4 = 1 11/32 × 3 3/8, 4x4 = 3 3/8 × 3 3/8, 2x8 rip parts 1 11/32 thick.
+  Coordinates in the tables below are from rev 4 (nominal 1.5 × 3.5) unless marked; the model, the cut list (sheet 09)
+  and the drawings carry the current numbers.
 - **Plywood tops** are screwed to their frames and come apart with them.
 
 ## Layout
@@ -30,6 +32,32 @@ its keyframes were removed. The two cameras and the floor are kept in the Animat
 | Frame 2 (level 2) | Back Rail 86, Outer Rail Y 54½, Inner Rail Y 54½, Front Rail 73, Leg 1 Mount 15, Leg 2 Mount 15, Seam Block 7 (4x4 offcut), 3/4" ply shelf (2 strips) | same |
 | Leg 1, Leg 2 | full-height post 58¼, short post 27, upper stretcher 23, lower stretcher 23 (center 7" off the floor), shelf stretcher 11½, 45° shelf brace, **bearing cleats 30 (L1) + 15 (L2)** | glued ladders; frame sits on the cleats and **bolts** to them, 4 bolts at L1, 2 at L2 |
 | Corner Post | **one 4x4 × 57¾** (floor, through a hole in the L1 ply, to ½" under the L2 ply), 2 bolted L1 cleats, 2 inside 45° knee braces | everything bolts; no glue between assemblies |
+
+### Rev 5 changes (measured lumber, 1/16 grid)
+
+- **Every 2x4 is 1 11/32 × 3 3/8, the 4x4s (corner post, L2 seam block) 3 3/8 × 3 3/8, the 2x8 rip parts 1 11/32 thick.**
+  The model was re-fitted from rev 4h by `freecad/variants.py` (variant `actual`) and written back into the Blender main
+  scene by `freecad/blender_rebase.py` (one-off; the pre-change scene is in git).
+  - Kept: the footprint (90 × 60, desk 79 1/16), both top heights (27¾, 59), every plywood panel size, every hanger inset
+    (1") and every angle (45° braces and cleat ends, 15° French-cleat bevels).
+  - Long members and clear gaps take up the thinner boards: e.g. back rails 86 5/16, inner Y rails 53 5/8, wing-B
+    joists 23 31/32, clear gaps between rails ⅛–5/16 wider. Sheet 09 has every cut length.
+  - **Positions on a 1/16 grid:** board sections are exact; every other face sits on 1/16, rounded toward the left /
+    back / floor datum (a face within 1/64 of a grid line counts as on it). A face one board thickness from a grid face
+    is on 1/32 (1 11/32 isn't on the 1/16 grid), so a few lengths end in 1/32: the truss horizontals 12 9/32 / 12 15/32,
+    the back rails, some ladder dimensions.
+  - Bolt holes snapped to the 1/16 grid the same way (max move 3/64); washers, nuts and tee-nuts moved with them.
+  - Plywood: Leg 1 / Leg 2 notches 1 11/32 × 3⅜; corner-post hole 3½ square, 2 5/16 from the right end and 2¼ from
+    the back edge (1/32–3/32 clear of the post).
+  - Seam block V is 7 5/16 long (was 7).
+- **FEM mesher fix (`fem_run.py`):** a support's centreline is now always a plate mesh line (and is clamped into the
+  bearing strip). Before, a centreline within 0.2" of another mesh value was merged away and that support carried no
+  plywood, which the re-fit exposed (Center Rail X and Joist 3 ended up unloaded). Old geometry re-run with the fix: within
+  3 points of the old results.
+- Results (`freecad/fem/results/summary.md`): between the old nominal and the planed variant. Worst normal case is 92%
+  framing (250 lb at the front edge of wing A). Two short-duration cases exceed 100%: the "only Leg 1/2 feet catch"
+  moving cases (154%, 182%, already over before) and the racking case over Leg 1 now at 103% plywood (was 87%),
+  at the 1A corner by Leg 1's front post.
 
 ### Rev 4h changes (hangers everywhere: rails inset 1")
 
@@ -262,7 +290,7 @@ stand the bench up, then fit the legs.
 
 Use levelers in all 5 floor posts: a 3/8"-16 threaded insert plus a rubber-padded foot.
 
-## Cut list (2x4 actual 1.5 × 3.5)
+## Cut list (rev 4, 2x4 1.5 × 3.5; current cut list: drawings sheet 09)
 
 | Qty | Length | Part |
 |---|---|---|

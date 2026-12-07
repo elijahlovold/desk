@@ -40,8 +40,8 @@ def stock(p):
         name = {"top1": "Plywood 23/32 sheet 1", "top2": "Plywood 23/32 sheet 2", "top3": "Plywood 1/2 (acc. desk)"}[p["group"]]
         return name, dims[2], dims[1]
     if p["kind"] == "box" and dims[:2] == [0.75, 1.5]: return "1x2", dims[2], None
-    if p["kind"] == "box" and dims[:2] == [1.5, 3.5]: return "2x4", dims[2], None
-    if p["kind"] == "box" and dims[:2] == [3.5, 3.5]: return "4x4", dims[2], None
+    if p["kind"] == "box" and dims[:2] == [1.344, 3.375]: return "2x4", dims[2], None       # measured: 1 11/32 x 3 3/8
+    if p["kind"] == "box" and dims[:2] == [3.375, 3.375]: return "4x4", dims[2], None       # measured: 3 3/8 x 3 3/8
     if p["kind"] == "box" and dims[:2] == [1.25, 3.25]: return "2x4 planed", dims[2], None
     if p["kind"] == "box" and dims[:2] == [3.25, 3.25]: return "4x4 planed", dims[2], None
     # Cut length of a shaped part = the length of board it uses: its longest edge (the long point of an angled brace),
@@ -146,10 +146,55 @@ def build():
         o.Mesh = Mesh.Mesh(tris); o.Label = h["name"]
         hw.addObject(o)
         if App.GuiUp: o.ViewObject.ShapeColor = (0.55, 0.57, 0.6)
+    references(doc, m, model)
+    for o in [o for o in doc.Objects if o.TypeId == "Part::Face" and not o.InList and not o.Sources]:
+        doc.removeObject(o.Name)             # profile faces orphaned by an earlier rebuild ("No shapes linked")
     doc.recompute()
     doc.saveAs(FCSTD) if not doc.FileName else doc.save()
     bad = [o.Label for o in doc.Objects if hasattr(o, "WoodPart") and (not o.Shape.isValid() or o.Shape.Volume <= 0)]
     return {"parts": len(m["parts"]), "hardware": len(m["hardware"]), "invalid": bad, "file": doc.FileName}
+
+
+HOLE_D = 25 / 64                              # bolt hole, inches (3/8" bolts, match-drilled)
+
+
+def references(doc, m, model):
+    """Geometry the drawings dimension to, kept in group "Reference geometry" and updated in place (the drawing views
+    and their dimensions link to these objects, so they must never be deleted and re-made):
+      * "Hole <bolt>": a 25/64" cylinder along every bolt's axis, over the bolt's length. Views looking down a bolt
+        show it as a circle, whose centre vertex the hole-position dimensions measure to.
+      * "Floor (acc desk)": a plane at floor height under the accessory desk mount, for its heights above the floor.
+    Hidden in the 3D view; TechDraw projects them anyway."""
+    grp = group(doc, "Reference geometry", model)
+    want = {}
+    for h in m["hardware"]:
+        if not h["name"].startswith("Bolt "): continue
+        vs = h["verts"]
+        lo = [min(v[k] for v in vs) for k in range(3)]; hi = [max(v[k] for v in vs) for k in range(3)]
+        ext = [b - a for a, b in zip(lo, hi)]; ax = ext.index(max(ext))
+        c = V(*[(a + b) / 2 for a, b in zip(lo, hi)]) * IN
+        d = V(*[1 if k == ax else 0 for k in range(3)])
+        rot = App.Rotation(V(0, 0, 1), d)
+        want["Hole " + h["name"][5:]] = ("Part::Cylinder", dict(Radius=HOLE_D / 2 * IN, Height=ext[ax] * IN),
+                                         App.Placement(c - d * (ext[ax] * IN / 2), rot))
+    acc = [p for p in m["parts"] if p["group"] in ("accdesk", "top3")]
+    if acc:
+        lo = [min(p["bbmin"][k] for p in acc) for k in range(2)]; hi = [max(p["bbmax"][k] for p in acc) for k in range(2)]
+        floor = min(p["bbmin"][2] for p in m["parts"])
+        want["Floor (acc desk)"] = ("Part::Plane", dict(Length=(hi[0] - lo[0]) * IN, Width=(hi[1] - lo[1]) * IN),
+                                    App.Placement(V(lo[0], lo[1], floor) * IN, App.Rotation()))
+    have = {o.Label: o for o in grp.Group}
+    for lbl, o in have.items():
+        if lbl not in want: doc.removeObject(o.Name)
+    for lbl, (typ, props, pl) in want.items():
+        o = have.get(lbl)
+        if o is None or o.TypeId != typ:
+            if o is not None: doc.removeObject(o.Name)
+            o = doc.addObject(typ, "Ref"); o.Label = lbl; grp.addObject(o)
+        for k, val in props.items():
+            if abs(getattr(o, k).Value - val) > 1e-6: setattr(o, k, val)
+        if not o.Placement.isSame(pl, 1e-6): o.Placement = pl
+        if App.GuiUp: o.ViewObject.Visibility = False
 
 
 def make_prism(doc, p, o, row):

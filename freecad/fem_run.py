@@ -155,13 +155,16 @@ def inside(poly, x, y):
     return c
 
 
-def grid_lines(vals, lo, hi, h, merge=0.2):
-    vals = sorted(v for v in set(round(v, 4) for v in vals) if lo - 1e-6 <= v <= hi + 1e-6)
-    keep = []
-    for v in vals:
-        if not keep or v - keep[-1] > merge or v in (lo, hi):
-            if keep and v - keep[-1] <= merge and v == hi: keep[-1] = v
-            else: keep.append(v)
+def grid_lines(vals, lo, hi, h, merge=0.2, must=()):
+    """mesh lines through vals (closer than `merge` merged), at most h apart. `must` (the supports' centrelines, where
+    line bearing ties the plate) always get a line: a nearby value is dropped instead, never the centreline."""
+    inr = lambda v: lo - 1e-6 <= v <= hi + 1e-6
+    keep = [round(lo, 4), round(hi, 4)]
+    for v in sorted({round(v, 4) for v in must if inr(v)}):
+        if all(abs(v - k) > 0.05 for k in keep): keep.append(v)          # one line per centreline (tie tolerance)
+    keep.sort()
+    for v in sorted(v for v in set(round(v, 4) for v in vals) if inr(v)):
+        if all(abs(v - k) > merge for k in keep): keep.append(v); keep.sort()
     out = [keep[0]]
     for v in keep[1:]:
         n = max(1, math.ceil((v - out[-1]) / h - 1e-9))
@@ -275,6 +278,11 @@ class Model:
         self.pins.append((na, f1))
         self.twists.append((h2, f2, unit(np.cross(m.e1, u))))
 
+    @staticmethod
+    def tie_line(m, lo, hi):
+        """a point on the line where line bearing ties a plate to support m: m's centreline, clamped into the patch"""
+        return (min(max(m.c[0], lo[0]), hi[0]), min(max(m.c[1], lo[1]), hi[1]))
+
     def build_plate(self, p):
         loops = p["loops"]; outer, holes = loops[0], loops[1:]
         z0, z1 = p["z0"], p["z1"]; zm = (z0 + z1) / 2
@@ -289,13 +297,16 @@ class Model:
             if not patch_area(c["lo"], c["hi"])[0]: continue
             bear.append((self.members[other], c["lo"], c["hi"]))
         xv, yv = list(xs0), list(ys0)
+        mx, my = [], []
         for m, lo, hi in bear:
             xv += [lo[0], hi[0], (lo[0] + hi[0]) / 2]; yv += [lo[1], hi[1], (lo[1] + hi[1]) / 2]
             # the support's centreline too ("line" bearing ties only there): it is off the patch middle when the
             # support sticks out past the plate edge (e.g. the L2 seam block under the 2A/2B seam)
-            if lo[0] - 1e-6 <= m.c[0] <= hi[0] + 1e-6: xv.append(m.c[0])
-            if lo[1] - 1e-6 <= m.c[1] <= hi[1] + 1e-6: yv.append(m.c[1])
-        xs, ys = grid_lines(xv, X0, X1, H_PLATE), grid_lines(yv, Y0, Y1, H_PLATE)
+            # (clamped to the bearing strip: a support whose centreline falls just past the plate edge, e.g. a joist
+            # under a seam that is not centred on it, still carries the plate along that edge)
+            cx_, cy_ = self.tie_line(m, lo, hi)
+            xv.append(cx_); mx.append(cx_); yv.append(cy_); my.append(cy_)
+        xs, ys = grid_lines(xv, X0, X1, H_PLATE, must=mx), grid_lines(yv, Y0, Y1, H_PLATE, must=my)
         nid, elems = {}, []
         for i in range(len(xs) - 1):
             for j in range(len(ys) - 1):
@@ -313,7 +324,7 @@ class Model:
                 x, y = xs[i], ys[j]
                 if n in tied or not (lo[0] - 0.05 <= x <= hi[0] + 0.05 and lo[1] - 0.05 <= y <= hi[1] + 0.05): continue
                 if BEARING == "line" and abs(m.e1[2]) < 0.5:
-                    off = np.array([x, y]) - m.c[:2]; perp = off - (off @ m.e1[:2]) * m.e1[:2]
+                    off = np.array([x, y]) - np.array(self.tie_line(m, lo, hi)); perp = off - (off @ m.e1[:2]) * m.e1[:2]
                     if np.linalg.norm(perp) > 0.05: continue
                 q = np.array([x, y, m.c[2]]) if abs(m.e1[2]) < 0.5 else m.at(m.L / 2 if m.e1[2] > 0 else -m.L / 2)
                 tied[n] = self.station(m, m.tproj(q))

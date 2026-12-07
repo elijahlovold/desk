@@ -1,5 +1,7 @@
-"""One-click FreeCAD side of the pipeline: rebuild the model, run the FEM, load the results, regenerate the drawings,
-for the base design and every variant.
+"""One-click FreeCAD side of the pipeline: update the model, run the FEM, load the results, export the drawings,
+for the base design and every variant. The model is updated in place (the drawing pages link to it) and the drawing
+pages are not re-generated: they are edited directly in Table.FCStd (see drawings.py). FEM results go to their own
+document, freecad/fem/results[-variant]/fem.FCStd, to keep Table.FCStd small.
 
 Run in FreeCAD:  Macro > Macros... > work_bench_pipeline.FCMacro > Execute
            or:   exec(open("/home/elovold/repos/bench/freecad/run_all.py").read())   (Python console)
@@ -44,6 +46,6 @@ for variant in VARIANTS:
         App.Console.PrintMessage(r.stdout[-6000:] + "\n")
         step("load FEM results", "fem_load.py", variant)
     if "drawings" in STEPS:
-        step("drawings + PDF", "drawings.py", variant)
+        step("cut list, BOM + PDF", "drawings.py", variant)
 App.Console.PrintMessage("[work bench] all done. Results: freecad/fem/results*/summary.md, "
                          "drawings: docs/drawings/work-bench-drawings*.pdf\n")
