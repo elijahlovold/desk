@@ -87,7 +87,7 @@ prone to crash. Open it only when you want to look at the results.
 
 ## Drawings (`drawings.py`)
 
-There are 10 pages on ANSI B: assembly, Frame 1 plan, Frame 2 plan, legs, corner post, accessory desk mount, shaped parts (angles and edge lengths only), plywood panels, the cut list with board nesting, and the bill of materials (lumber, bolts, hangers, screws). Every wooden part has one letter used on every sheet and in the cut list. They are exported as one PDF, `docs/drawings/work-bench-drawings.pdf`.
+The pages are drawn on ANSI B: assembly, Frame 1 plan, Frame 2 plan, legs, corner post, accessory desk mount, shaped parts (angles and edge lengths only), plywood panels, the cut list, the bill of materials (lumber, bolts, hangers, screws) and, in the planed set, a separate 11th sheet with the 2x4 board nesting. Every wooden part has one letter used on every sheet and in the cut list. They are exported as one PDF on a white background, scaled to A4 landscape (`docs/drawings/work-bench-drawings[-planed].pdf`); the text sizes are chosen to read at that scale. The planed set has been laid out for A4; the base `Table.FCStd` pages still have the older, smaller text.
 
 **The pages in `Table.FCStd` are the source.** Edit them in FreeCAD, by hand or over the MCP bridge. The pipeline
 no longer re-creates them, so edits stay. Only the data pages (09 cut list, 10 BOM) are re-generated from the model.

@@ -2,8 +2,10 @@
 
 The pages in Table.FCStd are the source: edit them in FreeCAD (by hand or over the MCP bridge, with the helpers in
 freecad/td_tools.py), not by changing this script. Every dimension is a true measurement between two points of the
-model (Arbitrary off) and prints in the document's unit system (Building US: feet-inches, fractions to 1/32 with the
-FreeCAD preference Units > "Minimum fractional inch" = 1/32). Bolt holes are the "Hole ..." cylinders and the floor is
+model and prints in the document's unit system (Building US: feet-inches, fractions to 1/32 with the
+FreeCAD preference Units > "Minimum fractional inch" = 1/32), except that a length on an odd 32nd is written on the
+1/16 grid plus 1/32 (1' 10 3/8" + 1/32"): odd_dims() sets that as fixed text (Arbitrary) on every run, from the
+measured value. Every size the script writes (cut list, BOM, nesting, notes) uses the same form, see frac(). Bolt holes are the "Hole ..." cylinders and the floor is
 "Floor (acc desk)", both in Model > Reference geometry (build_model.py keeps them in place).
 
 Default run (run_all.py "drawings" step):
@@ -14,7 +16,8 @@ Default run (run_all.py "drawings" step):
 REBUILD = True re-creates every page from scratch, discarding all edits made on the pages. It is the original
 generator, kept for reference: its hole and floor dimensions use cosmetic points, which td_tools.adopt() converts.
 
-Pages (ANSI B, 17x11 in):
+Pages (drawn on ANSI B, 17x11 in; the merged PDF is scaled to A4 landscape, x0.688, so every text size here is chosen
+to read at that scale: dimensions 3.9 mm, captions 4.9 mm, notes 3.2-3.6 mm, tables drawn at TABLE_SCALE 1.4):
   01 Assembly           front / top / right / iso, overall sizes (with and without the accessory desk)
   02 Frame 1 plan       level-1 framing from above: clear gaps, hanger insets, squareness diagonal
   03 Frame 2 plan       same for level 2
@@ -23,11 +26,16 @@ Pages (ANSI B, 17x11 in):
   06 Accessory desk     bolt-on desk mount on Leg 2
   07 Shaped parts       every angled part as a board: angles and long / short edge lengths only
   08 Plywood            the top panels (post hole as a symmetric offset) + the sheet cutting diagram
-  09 Cut list           cut list by part letter and the 8-ft board nesting
+  09 Cut list           cut list by part letter, buying / cutting notes
   10 Bill of materials  lumber, bolts, hangers, screws, feet
+  11 Board nesting      the 8-ft 2x4 board nesting (split off sheet 09 so both tables stay legible on A4)
 Sheets 02-08 carry no tables: part letters (balloons) point to the cut list (09).
+The page background exports pure white (TechDraw's PageColor preference is set to white for the export, then restored).
 Every wooden part has one letter (A, B, ... AA, AB ...) used on every sheet and in the cut list.
-Run:  exec(open("/home/elovold/repos/bench/freecad/drawings.py").read())
+Run (FreeCAD Python console, with the matching .FCStd open):
+  base:    VARIANT = ""; exec(open("/home/elovold/repos/bench/freecad/drawings.py").read())
+  planed:  VARIANT = "planed"; exec(open("/home/elovold/repos/bench/freecad/drawings.py").read())
+It saves the .FCStd, then writes docs/drawings/work-bench-drawings[-variant].pdf (needs pdfunite and gs).
 """
 import json, math, os, re, time
 from fractions import Fraction
@@ -38,6 +46,7 @@ REBUILD = bool(globals().get("REBUILD", False))
 VARIANT = globals().get("VARIANT") or os.environ.get("BENCH_VARIANT", "")   # "" = base model, "planed" = freecad/variants.py
 SUF = f"-{VARIANT}" if VARIANT else ""
 SEC = "1 1/4 x 3 1/4, planed" if VARIANT == "planed" else "1 11/32 x 3 3/8"
+REVISION = "1.1"                     # title block revision, stamped on every page each run (stamp_revision)
 TPL = "/usr/share/freecad/Mod/TechDraw/Templates/ASME/ANSIB_Landscape.svg"
 PDF_DIR = os.path.join(PROJ, "docs", "drawings")
 IN = 25.4
@@ -49,9 +58,11 @@ PAGE_W, PAGE_H = 431.8, 279.4
 AREA = (22, 20, 412, 252)            # usable x0, y0, x1, y1 (mm, y up)
 TITLE = (262, 0, 432, 72)            # title block keep-out
 ROW = 7.0                            # spacing between dimension rows, mm
-DIM_FS = 2.8                         # dimension text height, mm
-CAP_FS = 3.5                         # view caption height, mm
-NOTE_FS = 2.6                        # note text height, mm
+DIM_FS = 3.9                         # dimension text height, mm (2.7 mm printed on A4)
+CAP_FS = 4.9                         # view caption height, mm
+NOTE_FS = 3.6                        # note text height, mm
+BAL_FS = 4.2                         # balloon (part letter) text height, mm
+TABLE_SCALE = 1.4                    # spreadsheet tables are drawn at this scale (cell sizes below are before it)
 ALPHA = "ABCDEFGHJKLMNPQRSTUVWXYZ"   # no I / O (read as 1 / 0)
 LET = {}                             # object Name -> part letter, set by build()
 ORDER = ["frame1", "frame2", "leg1", "leg2", "accdesk", "corner", "top1", "top2", "top3"]
@@ -61,13 +72,24 @@ def doc():
     return [d for d in App.listDocuments().values() if d.FileName.endswith(f"Table{SUF}.FCStd")][0]
 
 
-def frac(x):
-    """inches as a fraction to the nearest 1/32 (positions are on 1/16; a face one 1 11/32 board off one is on 1/32)"""
-    neg = x < 0; x = abs(x)
-    n = round(x * 32) / 32
-    w = int(n); f = Fraction(n - w).limit_denominator(32)
-    s = f'{w}"' if f == 0 else (f'{w} {f.numerator}/{f.denominator}"' if w else f'{f.numerator}/{f.denominator}"')
+def frac(x, mark=True):
+    """inches to the nearest 1/32, written on the 1/16 grid: an odd 32nd is the 1/16 below it plus 1/32,
+    e.g. 17 13/16" + 1/32" (marks every size on a 1/16 tape). mark=False drops the inch marks (table cells)."""
+    q = '"' if mark else ""
+    neg = x < 0; n = round(abs(x) * 32)
+    w, r = divmod(n // 2, 16); f = Fraction(r, 16)
+    s = (f"{w} {f.numerator}/{f.denominator}" if w else f"{f.numerator}/{f.denominator}") if r else f"{w}"
+    s = f"1/32{q}" if n == 1 else s + q + (f" + 1/32{q}" if n % 2 else "")
     return "-" + s if neg else s
+
+
+def wrap(paras, width):
+    """note lines: each paragraph wrapped to `width` characters, continuation lines indented (None paragraphs dropped)"""
+    import textwrap
+    out = []
+    for p in paras:
+        if p is not None: out += textwrap.wrap(p, width, subsequent_indent="\u00a0" * 4)
+    return out
 
 
 def deg(a):
@@ -188,7 +210,7 @@ class Page:
         self.page.Template = t
         et = {k: "" for k in t.EditableTexts}
         et.update(DrawingTitle1="Work bench" + (f" ({VARIANT} variant)" if VARIANT else ""), DrawingTitle2=title, drawing_number=name.split()[0],
-                  scale="as noted", Sheet=name.split()[0], DrawnBy="FreeCAD script")
+                  scale="as noted", Sheet=name.split()[0], DrawnBy="FreeCAD script", revision_index=REVISION)
         t.EditableTexts = et
 
     # -------------------------------------------------------------- views and dimensions
@@ -235,7 +257,7 @@ class Page:
         dm.FormatSpec = "%.0w" if kind.startswith("Angle") else "%.2w"
         self.page.addView(dm)
         if App.GuiUp:
-            dm.ViewObject.Fontsize = DIM_FS; dm.ViewObject.Arrowsize = 2.0; dm.ViewObject.LineWidth = 0.25
+            dm.ViewObject.Fontsize = DIM_FS; dm.ViewObject.Arrowsize = 2.5; dm.ViewObject.LineWidth = 0.25
         return dm
 
     def dim(self, v, ia, ib, kind, pos, along=None):
@@ -522,7 +544,7 @@ class Page:
                     try: b.EndType = "DOT"
                     except Exception: pass
                 if App.GuiUp:
-                    try: b.ViewObject.Fontsize = 3.0
+                    try: b.ViewObject.Fontsize = BAL_FS
                     except Exception: pass
 
     def floor_ref(self, v, x_world_pts):
@@ -584,7 +606,8 @@ class Page:
         self.d.recompute()
         sv = self.d.addObject("TechDraw::DrawViewSpreadsheet", "TblView"); self.page.addView(sv)
         sv.Source = sh; sv.CellStart = "A1"; sv.CellEnd = f"{cols[-1]}{len(rows)}"; sv.TextSize = size * 3.5   # TextSize renders much smaller than mm
-        W, H = sum(colw), rowh * len(rows)
+        sv.ScaleType = "Custom"; sv.Scale = TABLE_SCALE
+        W, H = sum(colw) * TABLE_SCALE, rowh * len(rows) * TABLE_SCALE
         sv.X = left + W / 2; sv.Y = top - H / 2
         return W, H
 
@@ -618,7 +641,7 @@ class KeepPage(Page):
         sh.setStyle(f"A1:{cols[-1]}1", "bold")
         sv[0].CellEnd = f"{cols[-1]}{len(rows)}"
         self.d.recompute()
-        return sum(colw), rowh * len(rows)
+        return sum(colw) * sv[0].Scale, rowh * len(rows) * sv[0].Scale
 
     def text(self, lines, left, top, size=NOTE_FS):
         lines = [l for l in lines if l is not None]
@@ -1203,7 +1226,7 @@ def nest(cuts):
     return boards
 
 
-BOARD_COLW = [10, 40]                     # board list: letter, part (mm)
+BOARD_COLW = [10, 32]                     # board list: letter, part (mm, before TABLE_SCALE)
 BOARD_ROWH = 3.6
 
 
@@ -1237,7 +1260,8 @@ def add_board_list(d, page, key, left, top, only=None, size=None):
     sv.Source = sh; sv.CellStart = "A1"; sv.CellEnd = f"B{len(rows)}"
     sv.TextSize = size or (ref[0].TextSize if ref else 2.3 * 3.5)
     if ref: sv.Font = ref[0].Font
-    W, H = sum(BOARD_COLW), BOARD_ROWH * len(rows)
+    sv.ScaleType = "Custom"; sv.Scale = TABLE_SCALE
+    W, H = sum(BOARD_COLW) * TABLE_SCALE, BOARD_ROWH * len(rows) * TABLE_SCALE
     sv.X = left + W / 2; sv.Y = top - H / 2
     d.recompute()
     return sv
@@ -1272,32 +1296,38 @@ def data_page(d, name, title):
 
 
 def page_cutlist(d):
-    P = data_page(d, "09 Cut list", "Cut list and board nesting")
+    P = data_page(d, "09 Cut list", "Cut list")
     rows = {}
     for o in parts(d):
         rows.setdefault((o.Stock, math.floor(o.CutLength.Value / IN * 32 + 1e-6) / 32), []).append(o)  # down to 1/32: never round a cut up
-    tbl = [["Letters", "Stock", "Length", "Width", "Qty", "Parts"]]
+    tbl = [["Letters", "Stock", "Length, in", "Width, in", "Qty", "Parts"]]
     for (stock, L), objs in sorted(rows.items(), key=lambda kv: (kv[0][0], -kv[0][1])):
         objs = sorted(objs, key=lambda o: LET.get(o.Name, ""))
         w = ""
         if stock.startswith("Plywood"):
-            b = objs[0].Shape.BoundBox; w = frac(math.floor(min(b.XLength, b.YLength) / IN * 32 + 1e-6) / 32)
-        tbl.append([", ".join(LET.get(o.Name, "") for o in objs), stock, frac(L), w, str(len(objs)), ", ".join(o.Label for o in objs)])
-    tw, th = P.table("cutlist", tbl, [22, 32, 15, 12, 8, 150], 28, 252, size=2.4, rowh=3.9)
+            b = objs[0].Shape.BoundBox; w = frac(math.floor(min(b.XLength, b.YLength) / IN * 32 + 1e-6) / 32, False)
+        tbl.append([", ".join(LET.get(o.Name, "") for o in objs), stock, frac(L, False), w, str(len(objs)), ", ".join(o.Label for o in objs)])
+    tw, th = P.table("cutlist", tbl, [18, 24, 16, 16, 7, 88], 24, 252, size=2.4, rowh=3.9)
     cuts = [(L, LET.get(o.Name, "")) for (stock, L), objs in rows.items() if stock.startswith("2x4") for o in objs]
     boards = nest(cuts)
     nt = [["Board", "Cuts: letter length (8-ft 2x4, 1/8\" kerf)", "Offcut"]]
     for k, b in enumerate(boards, 1):
-        nt.append([str(k), "  +  ".join(f"{t} {frac(c)}" for c, t in b), frac(BOARD - sum(c for c, _ in b) - KERF * len(b))])
-    P.table("nesting", nt, [12, 118, 16], 28, 252 - th - 8, size=2.4, rowh=3.9)
+        nt.append([str(k), ";  ".join(f"{t} {frac(c)}" for c, t in b), frac(BOARD - sum(c for c, _ in b) - KERF * len(b))])
+    old = [v for v in P.page.Views if v.TypeId == "TechDraw::DrawViewSpreadsheet" and v.Source and v.Source.Label == "Table 09 nesting"]
+    for v in old:                                        # the nesting used to sit under the cut list on sheet 09
+        sh = v.Source; d.removeObject(v.Name); d.removeObject(sh.Name)
+    N = data_page(d, "11 Board nesting", "2x4 board nesting")
+    N.table("nesting", nt, [12, 118, 21], 28, 252, size=2.4, rowh=3.9)
+    N.text(wrap([f"{len(boards)} eight-foot 2x4s, first-fit decreasing; angled parts at their long-point length, "
+                 f"1/8\" kerf between cuts.", "Cut list: sheet 09. Write each part's letter on it as you cut it."], 70), 272, 252, size=2.3 * TABLE_SCALE)
     p4 = [(L, LET.get(o.Name, "")) for (stock, L), objs in rows.items() if stock.startswith("4x4") for o in objs]
     p8 = sorted([(L, LET.get(o.Name, "")) for (stock, L), objs in rows.items() if stock.startswith("2x8") for o in objs], reverse=True)
-    P.text([f"2x4: {len(boards)} eight-foot boards (first-fit decreasing; angled parts at their long-point length).",
-            (f"2x8: one 8-ft board, crosscut in two and ripped at 15 deg for the {len(p8)} mounts") if p8 else None,
-            (f"     and cleats ({' + '.join(f'{t} {frac(c)}' for c, t in p8)}).") if p8 else None,
-            ("4x4: " + ", ".join(f"{t} {frac(c)}" for c, t in p4) + " from one 8-ft 4x4.") if p4 else None,
-            "Plywood: one 4x8 sheet per level, see sheet 08.", "Write each part's letter on it as you cut it.",
-            "Buy one or two spare 2x4s for defects. Hardware: sheet 10."], 272, 252, size=2.3)
+    P.text(wrap([f"2x4: {len(boards)} eight-foot boards, nested on sheet 11 (first-fit decreasing; angled parts at their long-point length).",
+                 (f"2x8: one 8-ft board, crosscut in two and ripped at 15 deg for the {len(p8)} mounts "
+                  f"and cleats ({', '.join(f'{t} {frac(c)}' for c, t in p8)}).") if p8 else None,
+                 ("4x4: " + ", ".join(f"{t} {frac(c)}" for c, t in p4) + " from one 8-ft 4x4.") if p4 else None,
+                 "Plywood: one 4x8 sheet per level, see sheet 08.", "Write each part's letter on it as you cut it.",
+                 "Buy one or two spare 2x4s for defects. Hardware: sheet 10."], 60), 270, 250, size=2.3 * TABLE_SCALE)
     return P, len(boards)
 
 
@@ -1310,9 +1340,9 @@ def bom(d, n_boards):
     wood = parts(d)
     cnt = lambda pred: sum(1 for o in wood if pred(o))
     pl = ", planed" if VARIANT else ""
-    lumber = [[f"8-ft 2x4 (SPF){pl}", f"{n_boards} + 2 spare", "sheet 09 nesting" + (": plane all to 1 1/4 x 3 1/4" if VARIANT else "")],
+    lumber = [[f"8-ft 2x4 (SPF){pl}", f"{n_boards} + 2 spare", "sheet 11 nesting" + (": plane all to 1 1/4 x 3 1/4" if VARIANT else "")],
               ["8-ft 2x8", "1", "leg mounts + leg cleats, ripped 15 deg" + (" (plane to 1 1/4 thick first)" if VARIANT else "")],
-              ["8-ft 4x4", "1" if cnt(lambda o: o.Stock.startswith("4x4")) else "0", "corner post + " + " + ".join(frac(o.CutLength.Value / IN) for o in wood if o.Stock.startswith("4x4") and "Post" not in o.Label) + " seam block (L2)" + (", planed to 3 1/4 x 3 1/4" if VARIANT else "")],
+              ["8-ft 4x4", "1" if cnt(lambda o: o.Stock.startswith("4x4")) else "0", "corner post, " + ", ".join(frac(o.CutLength.Value / IN) for o in wood if o.Stock.startswith("4x4") and "Post" not in o.Label) + " seam block (L2)" + (", planed to 3 1/4 x 3 1/4" if VARIANT else "")],
               ["1x2", "1 x 4 ft" if cnt(lambda o: o.Stock == "1x2") else "0", "accessory desk apron"],
               ["Plywood 23/32\" 4x8", "2", "level-1 and level-2 tops"],
               ["Plywood 1/2\"", "30 x 19 in (2x4 ft panel)" if cnt(lambda o: o.Level == "top3") else "0", "accessory desk top"],
@@ -1394,21 +1424,21 @@ def bom(d, n_boards):
 def page_bom(d, n_boards):
     P = data_page(d, "10 Bill of materials", "Bill of materials - lumber and hardware")
     lumber, hw, screws = bom(d, n_boards)
-    tw, th = P.table("lumber", [["Lumber", "Qty", "For"]] + lumber, [44, 40, 60], 28, 252, size=2.4, rowh=3.9)
+    tw, th = P.table("lumber", [["Lumber", "Qty", "For"]] + lumber, [44, 40, 85], 28, 252, size=2.4, rowh=3.9)
     hw = [[a, b, (c if len(c) < 70 else c[:66] + " ...")] for a, b, c in hw]
-    tw2, th2 = P.table("hardware", [["Hardware (counted from the model)", "Qty", "Where"]] + hw, [78, 16, 170], 28, 252 - th - 8, size=2.3, rowh=3.8)
-    P.table("screws", [["Screws (from the joint rules)", "Qty", "Where"]] + screws, [48, 14, 130], 28, 252 - th - th2 - 16, size=2.3, rowh=3.8)
+    tw2, th2 = P.table("hardware", [["Hardware (counted from the model)", "Qty", "Where"]] + hw, [78, 16, 100], 28, 252 - th - 6, size=2.3, rowh=3.8)
+    P.table("screws", [["Screws (from the joint rules)", "Qty", "Where"]] + screws, [48, 14, 130], 28, 252 - th - th2 - 12, size=2.3, rowh=3.8)
     hrows = [["Hanger", "Joint (carried member -> carrier)"]]
     for h in sorted(hardware(d, "Hanger"), key=lambda h: h.Label):
         n = re.sub(r"\.?\d+$", "", h.Label).replace("Hanger ", "")
         kind = ("double " if "double" in n else "") + ("concealed" if any(k in n for k in CONCEALED) else "face-mount")
         hrows.append([kind, re.sub(r" \(double( concealed)?\)", "", n)])
-    P.table("hangers", hrows, [26, 70], 300, 214, size=2.2, rowh=3.5)
+    P.table("hangers", hrows, [24, 46], 310, 218, size=2.2, rowh=3.5)
     P.text(["Bolts, tee-nuts, hangers and feet are counted from the 3D model.",
             "Screws follow the joint rules in docs/design-notes.md; plywood",
             "screws are counted along every rail each panel bears on.",
             "Buy ~10% extra screws. Bolt holes: 25/64\", match-drilled.",
-            "Bolt positions: sheets 04 (legs), 05 (corner post), 06 (desk)."], 300, 252, size=2.3)
+            "Bolt positions: sheets 04 (legs), 05 (corner post), 06 (desk)."], 272, 252, size=2.3 * TABLE_SCALE)
     return P
 
 
@@ -1428,6 +1458,35 @@ def export_page(d, page):
     path = os.path.join(PDF_DIR, "pages", page.Label.replace(" ", "_") + ".pdf")
     TechDrawGui.exportPageAsPdf(page, path)
     return path
+
+
+def dim_text(v):
+    """a length dimension in the drawings' feet-inch style, on the 1/16 grid, e.g. 1' 10 3/8" + 1/32 (inch marks as frac())"""
+    ft, rest = divmod(round(v * 32), 12 * 32)
+    return f"{ft}' {frac(rest / 32)}" if ft else frac(v)
+
+
+def odd_dims(d):
+    """length dimensions that land on an odd 32nd get fixed text in the 1/16 + 1/32 form (TechDraw's own format can
+    only round to 1/32); re-done every run from the measured value, and set back to automatic once a value is on 1/16"""
+    for o in d.Objects:
+        if o.TypeId != "TechDraw::DrawViewDimension" or o.Type.startswith("Angle"): continue
+        try: v = o.getRawValue() / IN
+        except Exception: continue
+        mine = o.Arbitrary and "+ 1/32" in o.FormatSpec
+        if round(v * 32) % 2:
+            pre = {"Radius": "R", "Diameter": "\u2300"}.get(o.Type, "")
+            o.Arbitrary = True; o.FormatSpec = pre + dim_text(v)
+        elif mine:
+            o.Arbitrary = False; o.FormatSpec = "%.2w"
+
+
+def stamp_revision(d):
+    """REVISION in every page's title block (only that field: the rest may have been edited by hand)"""
+    for p in [o for o in d.Objects if o.TypeId == "TechDraw::DrawPage" and o.Template]:
+        et = dict(p.Template.EditableTexts)
+        if et.get("revision_index") != REVISION:
+            et["revision_index"] = REVISION; p.Template.EditableTexts = et
 
 
 def broken_dims(d):
@@ -1473,15 +1532,29 @@ def build():
     for v in [o for o in d.Objects if o.TypeId == "TechDraw::DrawViewPart"]:
         if any(s.Label.startswith("Floor") for s in v.Source):
             ns["wait"](v); ns["style_floor"](v)
+    odd_dims(d)
+    stamp_revision(d)
+    d.recompute()
     out["broken dimensions"] = broken_dims(d)
     d.save()
     import subprocess, glob, shutil
     shutil.rmtree(os.path.join(PDF_DIR, "pages"), ignore_errors=True)
-    for page in sorted([o for o in d.Objects if o.TypeId == "TechDraw::DrawPage"], key=lambda p: p.Label):
-        out[page.Label[:2]] = export_page(d, page)
+    colors = App.ParamGet("User parameter:BaseApp/Preferences/Mod/TechDraw/Colors")
+    page_color = colors.GetUnsigned("PageColor", 0xFFFFFFFF)
+    colors.SetUnsigned("PageColor", 0xFFFFFFFF)          # pure white paper in the PDF (the GUI default is light grey)
+    try:
+        for page in sorted([o for o in d.Objects if o.TypeId == "TechDraw::DrawPage"], key=lambda p: p.Label):
+            out[page.Label[:2]] = export_page(d, page)
+    finally:
+        colors.SetUnsigned("PageColor", page_color)
     pages = sorted(glob.glob(os.path.join(PDF_DIR, "pages", "*.pdf")))
     merged = os.path.join(PDF_DIR, f"work-bench-drawings{SUF}.pdf")
-    subprocess.run(["pdfunite", *pages, merged], check=True)
+    ansib = os.path.join(PDF_DIR, "pages", "merged-ansib.pdf")
+    subprocess.run(["pdfunite", *pages, ansib], check=True)
+    # fit each 17x11 sheet onto A4 landscape (x0.688, centred)
+    subprocess.run(["gs", "-q", "-dBATCH", "-dNOPAUSE", "-dSAFER", "-sDEVICE=pdfwrite", "-dFIXEDMEDIA",
+                    "-dPDFFitPage", "-dAutoRotatePages=/None", "-dDEVICEWIDTHPOINTS=842", "-dDEVICEHEIGHTPOINTS=595",
+                    f"-sOutputFile={merged}", ansib], check=True)
     shutil.rmtree(os.path.join(PDF_DIR, "pages"), ignore_errors=True)
     out["merged"] = merged
     return out

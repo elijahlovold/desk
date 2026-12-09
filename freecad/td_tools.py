@@ -332,6 +332,8 @@ def ftin(inches, den=32):
 
 def text_of(dm):
     """the label as printed on the page (getText() gives the app-side text, which differs for feet-inch)"""
+    if dm.Arbitrary:                               # fixed text, e.g. drawings.odd_dims(): 1' 2 7/16" + 1/32"
+        return dm.FormatSpec
     if dm.Type.startswith(("Distance", "Radius", "Diameter")) and "Building US" in dm.Document.UnitSystem:
         return ftin(dm.getRawValue() / 25.4)
     return dm.getText()
